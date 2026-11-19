@@ -1,7 +1,7 @@
-import type { GraveyardSnapshot } from '../../core/types.js';
-import { nextLegacyCrypt } from './nextLegacyCrypt.js';
-import { stripeCatacombs } from './stripeCatacombs.js';
-import { tailwindGraveyard } from './tailwindGraveyard.js';
+import type { GraveyardSnapshot } from '../../core/types';
+import { nextLegacyCrypt } from './nextLegacyCrypt';
+import { stripeCatacombs } from './stripeCatacombs';
+import { tailwindGraveyard } from './tailwindGraveyard';
 
 export const SHOWCASE_CRYPTS: GraveyardSnapshot[] = [
   nextLegacyCrypt,

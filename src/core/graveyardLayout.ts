@@ -4,7 +4,7 @@ import type {
   MonumentKind,
   MonumentLayout,
   Tombstone,
-} from './types.js';
+} from './types';
 
 const OBELISK_LOC_THRESHOLD = 200;
 const MAUSOLEUM_LOC_THRESHOLD = 450;

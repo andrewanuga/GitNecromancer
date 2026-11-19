@@ -1,4 +1,4 @@
-import type { SymbolKind, Tombstone } from './types.js';
+import type { SymbolKind, Tombstone } from './types';
 
 export interface DiffFileInput {
   filename: string;

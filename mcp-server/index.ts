@@ -2,11 +2,11 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { classifyMonumentKind } from '../src/core/graveyardLayout.js';
-import { resurrectTombstone } from '../src/core/resurrectionEngine.js';
-import type { GraveyardSnapshot, Tombstone } from '../src/core/types.js';
-import { getShowcaseCryptById, SHOWCASE_CRYPTS } from '../src/data/crypts/index.js';
-import { mineLocalGitRepository } from './localGitMiner.js';
+import { classifyMonumentKind } from '../src/core/graveyardLayout';
+import { resurrectTombstone } from '../src/core/resurrectionEngine';
+import type { GraveyardSnapshot, Tombstone } from '../src/core/types';
+import { getShowcaseCryptById, SHOWCASE_CRYPTS } from '../src/data/crypts/index';
+import { mineLocalGitRepository } from './localGitMiner';
 
 function resolveSnapshot(args: {
   repoPath?: string;

@@ -5,13 +5,13 @@
   "type": "module",
   "license": "MIT",
   "bin": {
-    "git-necromancer-mcp": "./dist-mcp/mcp-server/index.js"
+    "git-necromancer-mcp": "./dist-mcp/index.js"
   },
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build && npm run build:mcp",
     "build:web": "next build",
-    "build:mcp": "tsc -p tsconfig.mcp.json",
+    "build:mcp": "tsc -p tsconfig.mcp.json && esbuild mcp-server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-mcp/index.js",
     "start": "next start",
     "lint": "tsc --noEmit",
     "mcp": "tsx mcp-server/index.ts",

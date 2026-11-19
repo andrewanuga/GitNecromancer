@@ -1,5 +1,5 @@
-import { computeCursedAnalytics } from '../../core/gitMiner.js';
-import type { GraveyardSnapshot, StaleBranchGhost, Tombstone } from '../../core/types.js';
+import { computeCursedAnalytics } from '../../core/gitMiner';
+import type { GraveyardSnapshot, StaleBranchGhost, Tombstone } from '../../core/types';
 
 const tombstones: Tombstone[] = [
   {

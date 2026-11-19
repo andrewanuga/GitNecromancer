@@ -1,9 +1,9 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { analyzeCommitDiff, type DiffFileInput } from '../src/core/astAutopsy.js';
-import { computeCursedAnalytics } from '../src/core/gitMiner.js';
-import type { GraveyardSnapshot, StaleBranchGhost, Tombstone } from '../src/core/types.js';
+import { analyzeCommitDiff, type DiffFileInput } from '../src/core/astAutopsy';
+import { computeCursedAnalytics } from '../src/core/gitMiner';
+import type { GraveyardSnapshot, StaleBranchGhost, Tombstone } from '../src/core/types';
 
 function runGit(repoPath: string, args: string[]): string {
   return execFileSync('git', ['-C', repoPath, ...args], {

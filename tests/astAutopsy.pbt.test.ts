@@ -1,11 +1,11 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { analyzeCommitDiff, extractDeletedSymbols } from '../src/core/astAutopsy.js';
+import { analyzeCommitDiff, extractDeletedSymbols } from '../src/core/astAutopsy';
 import {
   resurrectTombstone,
   verifyErrorHandlingPreserved,
-} from '../src/core/resurrectionEngine.js';
-import { SHOWCASE_CRYPTS } from '../src/data/crypts/index.js';
+} from '../src/core/resurrectionEngine';
+import { SHOWCASE_CRYPTS } from '../src/data/crypts/index';
 
 const identArb = fc.stringMatching(/^[a-z][A-Za-z0-9]{3,16}$/);
 

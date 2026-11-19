@@ -1,4 +1,4 @@
-import type { DiffLine, ResurrectionOutput, Tombstone } from './types.js';
+import type { DiffLine, ResurrectionOutput, Tombstone } from './types';
 
 /**
  * Longest-Common-Subsequence (LCS) line diff for clean side-by-side and unified patches.

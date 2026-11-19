@@ -1,7 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createGitNecromancerServer } from '../mcp-server/index.js';
+import { createGitNecromancerServer } from '../mcp-server/index';
 
 describe('Kiro MCP Server (git-necromancer) Protocol Integration', () => {
   let client: Client;

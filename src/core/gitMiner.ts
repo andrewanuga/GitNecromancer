@@ -1,5 +1,5 @@
-import { analyzeCommitDiff, type CommitDiffInput, type DiffFileInput } from './astAutopsy.js';
-import { classifyMonumentKind, formatDistrictName } from './graveyardLayout.js';
+import { analyzeCommitDiff, type CommitDiffInput, type DiffFileInput } from './astAutopsy';
+import { classifyMonumentKind, formatDistrictName } from './graveyardLayout';
 import type {
   CursedAnalytics,
   CursedDistrictStat,
@@ -8,7 +8,7 @@ import type {
   LethalCommitSummary,
   StaleBranchGhost,
   Tombstone,
-} from './types.js';
+} from './types';
 
 const IDB_NAME = 'git-necromancer-crypts-v1';
 const IDB_STORE = 'snapshots';

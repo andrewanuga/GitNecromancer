@@ -6,8 +6,8 @@ import {
   computeGraveyardLayout,
   computeMonumentHeight,
   computeWeathering,
-} from '../src/core/graveyardLayout.js';
-import type { Tombstone } from '../src/core/types.js';
+} from '../src/core/graveyardLayout';
+import type { Tombstone } from '../src/core/types';
 
 const directoriesArb = fc.constantFrom(
   'src/payments',

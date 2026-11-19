@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_COMMIT_SCAN_DEPTH, mineGitHubRepository } from '../src/core/gitMiner.js';
+import { MAX_COMMIT_SCAN_DEPTH, mineGitHubRepository } from '../src/core/gitMiner';
 
 describe('GitHub Live Miner — 300-Commit Pagination', () => {
   afterEach(() => {
