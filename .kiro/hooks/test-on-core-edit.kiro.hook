@@ -1,0 +1,17 @@
+{
+  "enabled": true,
+  "name": "Run PBT & MCP Tests on Core Edit",
+  "description": "Automatically executes the fast-check property-based test suite and MCP protocol tests whenever core parser, layout, or MCP server files change.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": [
+      "src/core/**/*.ts",
+      "mcp-server/**/*.ts"
+    ]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "Run `npm test` to verify all fast-check layout/AST invariants and MCP server tests pass after edits to core engine or MCP server files. Report any invariant violation immediately."
+  }
+}

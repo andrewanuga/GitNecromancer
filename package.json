@@ -1,0 +1,42 @@
+{
+  "name": "git-necromancer",
+  "version": "1.0.0",
+  "description": "Interactive Codebase Graveyard & Kiro MCP Dead-Code Resurrection Studio — Kiroween 2026 Costume Contest",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "git-necromancer-mcp": "./dist-mcp/mcp-server/index.js"
+  },
+  "scripts": {
+    "dev": "next dev --turbopack",
+    "build": "next build && npm run build:mcp",
+    "build:web": "next build",
+    "build:mcp": "tsc -p tsconfig.mcp.json",
+    "start": "next start",
+    "lint": "tsc --noEmit",
+    "mcp": "tsx mcp-server/index.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:pbt": "vitest run tests/graveyardLayout.pbt.test.ts tests/astAutopsy.pbt.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.12.1",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.1.7",
+    "@types/node": "^22.15.21",
+    "@types/react": "^19.1.6",
+    "@types/react-dom": "^19.1.5",
+    "fast-check": "^4.1.1",
+    "postcss": "^8.5.3",
+    "tailwindcss": "^4.1.7",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

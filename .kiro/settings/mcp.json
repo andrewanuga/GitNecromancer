@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "git-necromancer": {
+      "command": "npx",
+      "args": ["tsx", "mcp-server/index.ts"],
+      "env": {
+        "GIT_NECROMANCER_DEFAULT_CRYPT": "vercel/next-legacy-crypt"
+      },
+      "disabled": false,
+      "autoApprove": [
+        "list_tombstones",
+        "inspect_corpse",
+        "resurrect_symbol"
+      ]
+    }
+  }
+}

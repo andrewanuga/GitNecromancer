@@ -1,0 +1,10 @@
+node_modules/
+.next/
+dist/
+dist-mcp/
+.DS_Store
+*.log
+.env
+.env.local
+coverage/
+next-env.d.ts

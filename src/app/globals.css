@@ -1,0 +1,119 @@
+@import "tailwindcss";
+
+:root {
+  --bg-crypt: #090710;
+  --bg-panel: #13101e;
+  --bg-slate: #1e1b2e;
+  --bg-elevated: #252138;
+  --border-stone: rgba(139, 92, 246, 0.22);
+  --border-subtle: rgba(226, 220, 232, 0.1);
+  --text-primary: #ede9f5;
+  --text-secondary: #a89ec0;
+  --text-muted: #766d91;
+  --accent-violet: #8b5cf6;
+  --accent-teal: #2dd4bf;
+  --accent-crimson: #f43f5e;
+  --accent-gold: #d4af37;
+  --code-bg: #0c0a15;
+}
+
+[data-theme="daylight"] {
+  --bg-crypt: #f7f5f0;
+  --bg-panel: #ffffff;
+  --bg-slate: #efece4;
+  --bg-elevated: #e5e0d5;
+  --border-stone: rgba(45, 35, 70, 0.28);
+  --border-subtle: rgba(20, 16, 32, 0.16);
+  --text-primary: #110d1b;
+  --text-secondary: #2e2640;
+  --text-muted: #4b4261;
+  --accent-violet: #5b21b6;
+  --accent-teal: #0f766e;
+  --accent-crimson: #be123c;
+  --accent-gold: #854d0e;
+  --code-bg: #fcfbf8;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background-color: var(--bg-crypt);
+    color: var(--text-primary);
+    font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+}
+
+.font-gothic {
+  font-family: var(--font-gothic), Georgia, serif;
+}
+
+/* Subtle gothic scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(139, 92, 246, 0.3);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(139, 92, 246, 0.55);
+}
+
+[data-theme="daylight"] ::-webkit-scrollbar-thumb {
+  background: rgba(45, 35, 70, 0.35);
+}
+
+/* Custom timeline range slider */
+input[type="range"].necromancer-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].necromancer-range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(139, 92, 246, 0.22);
+}
+
+input[type="range"].necromancer-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--accent-violet);
+  border: 2px solid var(--bg-crypt);
+  box-shadow: 0 0 12px rgba(139, 92, 246, 0.75);
+  transition: transform 150ms ease;
+}
+
+input[type="range"].necromancer-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

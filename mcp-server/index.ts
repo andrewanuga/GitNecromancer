@@ -1,0 +1,292 @@
+#!/usr/bin/env node
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { classifyMonumentKind } from '../src/core/graveyardLayout.js';
+import { resurrectTombstone } from '../src/core/resurrectionEngine.js';
+import type { GraveyardSnapshot, Tombstone } from '../src/core/types.js';
+import { getShowcaseCryptById, SHOWCASE_CRYPTS } from '../src/data/crypts/index.js';
+import { mineLocalGitRepository } from './localGitMiner.js';
+
+function resolveSnapshot(args: {
+  repoPath?: string;
+  cryptId?: string;
+  maxCommits?: number;
+}): GraveyardSnapshot {
+  if (args.cryptId) {
+    const crypt = getShowcaseCryptById(args.cryptId);
+    if (!crypt) {
+      const available = SHOWCASE_CRYPTS.map((c) => c.id).join(', ');
+      throw new Error(`Unknown cryptId "${args.cryptId}". Available showcase crypts: ${available}`);
+    }
+    return crypt;
+  }
+
+  if (args.repoPath) {
+    return mineLocalGitRepository(args.repoPath, args.maxCommits ?? 40);
+  }
+
+  // Try current working directory git repo first; fall back to default showcase crypt
+  try {
+    const localSnap = mineLocalGitRepository(process.cwd(), args.maxCommits ?? 40);
+    if (localSnap.tombstones.length > 0) {
+      return localSnap;
+    }
+  } catch {
+    // Fall through to showcase crypt
+  }
+
+  const defaultCryptId = process.env.GIT_NECROMANCER_DEFAULT_CRYPT || SHOWCASE_CRYPTS[0].id;
+  return getShowcaseCryptById(defaultCryptId) ?? SHOWCASE_CRYPTS[0];
+}
+
+function findTombstone(
+  snapshot: GraveyardSnapshot,
+  symbol: string,
+  commit?: string,
+): Tombstone | undefined {
+  const symLower = symbol.trim().toLowerCase();
+  const commitLower = commit?.trim().toLowerCase();
+
+  return snapshot.tombstones.find((t) => {
+    const symbolMatches =
+      t.symbolName.toLowerCase() === symLower ||
+      t.id.toLowerCase() === symLower ||
+      t.filePath.toLowerCase().endsWith(symLower) ||
+      t.symbolName.toLowerCase().includes(symLower);
+
+    if (!symbolMatches) return false;
+    if (!commitLower) return true;
+    return (
+      t.commitSha.toLowerCase().startsWith(commitLower) ||
+      t.id.toLowerCase() === commitLower
+    );
+  });
+}
+
+export function createGitNecromancerServer(): McpServer {
+  const server = new McpServer({
+    name: 'git-necromancer',
+    version: '1.0.0',
+  });
+
+  // Tool 1: list_tombstones
+  server.tool(
+    'list_tombstones',
+    'List deleted files and AST-extracted dead symbols (tombstones, obelisks, mausoleums) from a local Git repository or pre-indexed showcase crypt.',
+    {
+      repoPath: z
+        .string()
+        .optional()
+        .describe('Path to a local Git repository. Omit to inspect cwd or default showcase crypt.'),
+      cryptId: z
+        .string()
+        .optional()
+        .describe(
+          'Pre-indexed showcase crypt ID (e.g. "vercel/next-legacy-crypt", "stripe/checkout-v2-catacombs", "tailwindlabs/jit-graveyard").',
+        ),
+      query: z
+        .string()
+        .optional()
+        .describe('Optional substring filter matching symbol name, file path, author, or cause of death.'),
+      directory: z.string().optional().describe('Optional directory/district prefix filter.'),
+      maxCommits: z
+        .number()
+        .int()
+        .min(1)
+        .max(300)
+        .optional()
+        .describe('Maximum local git commits to scan (default 40, max 300).'),
+    },
+    async ({ repoPath, cryptId, query, directory, maxCommits }) => {
+      const snapshot = resolveSnapshot({ repoPath, cryptId, maxCommits });
+      let items = snapshot.tombstones;
+
+      if (directory) {
+        const dirLower = directory.toLowerCase();
+        items = items.filter((t) => t.directory.toLowerCase().includes(dirLower));
+      }
+
+      if (query) {
+        const q = query.toLowerCase();
+        items = items.filter(
+          (t) =>
+            t.symbolName.toLowerCase().includes(q) ||
+            t.filePath.toLowerCase().includes(q) ||
+            t.author.toLowerCase().includes(q) ||
+            t.causeOfDeath.toLowerCase().includes(q),
+        );
+      }
+
+      const payload = {
+        repository: snapshot.repoFullName,
+        source: snapshot.source,
+        totalMatches: items.length,
+        analytics: {
+          totalLinesBuried: snapshot.analytics.totalLinesBuried,
+          staleBranchCount: snapshot.analytics.staleBranchCount,
+          fogDensity: snapshot.analytics.fogDensity,
+          mostLethalCommit: snapshot.analytics.mostLethalCommit,
+        },
+        tombstones: items.map((t) => ({
+          id: t.id,
+          symbolName: t.symbolName,
+          symbolKind: t.symbolKind,
+          monumentKind: classifyMonumentKind(t),
+          filePath: t.filePath,
+          directory: t.directory,
+          commitSha: t.commitSha,
+          author: t.author,
+          deletedAt: t.deletedAt,
+          linesDeleted: t.linesDeleted,
+          complexityScore: t.complexityScore,
+          referencedRecently: t.referencedRecently,
+          causeOfDeath: t.causeOfDeath,
+        })),
+      };
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Tool 2: inspect_corpse
+  server.tool(
+    'inspect_corpse',
+    'Perform a full autopsy on a buried symbol or deleted file, returning its cause-of-death commit epitaph, AST metrics, former imports, and exact deleted code.',
+    {
+      commit: z
+        .string()
+        .describe('Full or short Git commit SHA (or tombstone ID) where the symbol was buried.'),
+      symbol: z.string().describe('Deleted symbol name (function, class, component, or module).'),
+      repoPath: z.string().optional().describe('Optional local Git repository path.'),
+      cryptId: z.string().optional().describe('Optional showcase crypt ID.'),
+    },
+    async ({ commit, symbol, repoPath, cryptId }) => {
+      const snapshot = resolveSnapshot({ repoPath, cryptId });
+      const tomb = findTombstone(snapshot, symbol, commit) ?? findTombstone(snapshot, symbol);
+
+      if (!tomb) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `No tombstone found for symbol "${symbol}" at commit "${commit}" in ${snapshot.repoFullName}. Call list_tombstones first to view available corpses.`,
+            },
+          ],
+        };
+      }
+
+      const autopsy = {
+        repository: snapshot.repoFullName,
+        id: tomb.id,
+        symbolName: tomb.symbolName,
+        symbolKind: tomb.symbolKind,
+        monumentKind: classifyMonumentKind(tomb),
+        filePath: tomb.filePath,
+        directory: tomb.directory,
+        commitSha: tomb.commitSha,
+        parentSha: tomb.parentSha,
+        author: tomb.author,
+        deletedAt: tomb.deletedAt,
+        causeOfDeath: tomb.causeOfDeath,
+        linesDeleted: tomb.linesDeleted,
+        complexityScore: tomb.complexityScore,
+        formerImports: tomb.formerImports,
+        referencedRecently: tomb.referencedRecently,
+        referencedIssue: tomb.referencedIssue,
+        deletedCode: tomb.code,
+      };
+
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(autopsy, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Tool 3: resurrect_symbol
+  server.tool(
+    'resurrect_symbol',
+    'Resurrect a dead symbol from Git history into modernized, HEAD-compatible TypeScript following .kiro/steering/safe-resurrection-rules.md, returning code, migration notes, safety audit, and a unified .patch diff.',
+    {
+      symbol: z.string().describe('Name of the deleted symbol to resurrect.'),
+      commit: z.string().optional().describe('Optional commit SHA to disambiguate matching symbols.'),
+      targetHeadContext: z
+        .string()
+        .optional()
+        .describe('Optional HEAD context: target TypeScript types, file path, or available module imports.'),
+      repoPath: z.string().optional().describe('Optional local Git repository path.'),
+      cryptId: z.string().optional().describe('Optional showcase crypt ID.'),
+    },
+    async ({ symbol, commit, targetHeadContext, repoPath, cryptId }) => {
+      const snapshot = resolveSnapshot({ repoPath, cryptId });
+      const tomb = findTombstone(snapshot, symbol, commit);
+
+      if (!tomb) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: 'text',
+              text: `Cannot resurrect "${symbol}": no matching corpse found in ${snapshot.repoFullName}.`,
+            },
+          ],
+        };
+      }
+
+      const resurrection = resurrectTombstone(tomb, targetHeadContext);
+      return {
+        content: [
+          {
+            type: 'text',
+            text: JSON.stringify(
+              {
+                repository: snapshot.repoFullName,
+                tombstoneId: resurrection.tombstoneId,
+                symbolName: resurrection.symbolName,
+                targetPath: resurrection.targetPath,
+                summary: resurrection.summary,
+                generatedBy: resurrection.generatedBy,
+                safetyAudit: resurrection.safetyAudit,
+                migrationNotes: resurrection.migrationNotes,
+                resurrectedCode: resurrection.resurrectedCode,
+                unifiedPatch: resurrection.unifiedPatch,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  return server;
+}
+
+// Only start stdio transport when executed directly as CLI entry point
+const isMain =
+  typeof process !== 'undefined' &&
+  process.argv[1] &&
+  (process.argv[1].endsWith('index.ts') || process.argv[1].endsWith('index.js'));
+
+if (isMain) {
+  const server = createGitNecromancerServer();
+  const transport = new StdioServerTransport();
+  server.connect(transport).catch((err) => {
+    console.error('[git-necromancer-mcp] Fatal startup error:', err);
+    process.exit(1);
+  });
+}
