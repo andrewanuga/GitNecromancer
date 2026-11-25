@@ -27,11 +27,48 @@
   --text-primary: #110d1b;
   --text-secondary: #2e2640;
   --text-muted: #4b4261;
-  --accent-violet: #5b21b6;
-  --accent-teal: #0f766e;
-  --accent-crimson: #be123c;
-  --accent-gold: #854d0e;
+  --accent-violet: #4c1d95;
+  --accent-teal: #134e4a;
+  --accent-crimson: #881337;
+  --accent-gold: #713f12;
   --code-bg: #fcfbf8;
+}
+
+/* WCAG AAA high-contrast accent mapping for Daylight Archive Mode */
+[data-theme="daylight"] .text-violet-400,
+[data-theme="daylight"] .text-violet-300 {
+  color: var(--accent-violet);
+}
+
+[data-theme="daylight"] .text-teal-400,
+[data-theme="daylight"] .text-teal-300 {
+  color: var(--accent-teal);
+}
+
+[data-theme="daylight"] .text-rose-400,
+[data-theme="daylight"] .text-rose-300 {
+  color: var(--accent-crimson);
+}
+
+[data-theme="daylight"] .text-amber-400,
+[data-theme="daylight"] .text-amber-300 {
+  color: var(--accent-gold);
+}
+
+/* Freeze ambient decorative pulses in Daylight / Reduced Motion Mode */
+[data-theme="daylight"] .animate-pulse {
+  animation: none !important;
+}
+
+/* Visible keyboard focus rings (per .kiro/steering/spooky-ux-accessibility.md) */
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--accent-violet) !important;
+  outline-offset: 2px;
 }
 
 @layer base {

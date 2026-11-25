@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Check, Copy, Cpu, ShieldCheck, Terminal, Wrench, X } from 'lucide-react';
 
 interface McpGuideModalProps {
@@ -28,6 +28,16 @@ const MCP_JSON_SNIPPET = `{
 
 export function McpGuideModal({ open, repoFullName, onClose }: McpGuideModalProps) {
   const [copied, setCopied] = useState(false);
+
+  // Close modal on Escape (per .kiro/steering/spooky-ux-accessibility.md)
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
 
   if (!open) return null;
 

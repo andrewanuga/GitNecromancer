@@ -60,6 +60,7 @@ export function GitNecromancerStudio() {
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
   const cameraNonceRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const patFormRef = useRef<HTMLFormElement | null>(null);
 
   // Timeline Scrubber ("Rewind the Century")
   const { minMs, maxMs } = useMemo(() => {
@@ -86,10 +87,14 @@ export function GitNecromancerStudio() {
     setHighlightedCommitSha(null);
   }, [snapshot.id, maxMs]);
 
-  // Respect user's prefers-reduced-motion on initial mount
+  // Respect user's prefers-reduced-motion & collapse sidebar on narrow screens on mount
   useEffect(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setDaylight(true);
+    }
+    if (window.innerWidth < 768) {
+      setSidebarCollapsed(true);
     }
   }, []);
 
@@ -106,7 +111,7 @@ export function GitNecromancerStudio() {
     };
   }, []);
 
-  // Keyboard shortcut: `/` focuses search
+  // Keyboard shortcuts: `/` focuses search; `Escape` dismisses popover or search dropdown
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -116,11 +121,30 @@ export function GitNecromancerStudio() {
       ) {
         e.preventDefault();
         searchInputRef.current?.focus();
+      } else if (e.key === 'Escape') {
+        if (showPatBox) {
+          setShowPatBox(false);
+        } else if (document.activeElement === searchInputRef.current) {
+          setSearchQuery('');
+          searchInputRef.current?.blur();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [showPatBox]);
+
+  // Dismiss Exhumation Settings popover on outside click
+  useEffect(() => {
+    if (!showPatBox) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (patFormRef.current && !patFormRef.current.contains(e.target as Node)) {
+        setShowPatBox(false);
+      }
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => window.removeEventListener('pointerdown', onPointerDown);
+  }, [showPatBox]);
 
   // Timeline playback loop
   useEffect(() => {
@@ -326,7 +350,7 @@ export function GitNecromancerStudio() {
 
         {/* Live GitHub Repo Summoner + Controls */}
         <div className="flex items-center gap-2">
-          <form onSubmit={handleMineGitHub} className="relative flex items-center">
+          <form ref={patFormRef} onSubmit={handleMineGitHub} className="relative flex items-center">
             <div
               className="flex items-center rounded-lg border overflow-hidden"
               style={{

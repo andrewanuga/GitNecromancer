@@ -1097,7 +1097,10 @@ export function GraveyardCanvas({
               (containerRef.current?.clientWidth ?? 900) - 304,
               Math.max(12, hoveredMonument.screenX + 18),
             ),
-            top: Math.max(12, hoveredMonument.screenY - 24),
+            top: Math.min(
+              Math.max(12, (containerRef.current?.clientHeight ?? 600) - 168),
+              Math.max(12, hoveredMonument.screenY - 24),
+            ),
             backgroundColor: daylight ? 'rgba(255,255,255,0.97)' : 'rgba(17, 13, 29, 0.96)',
             borderColor: 'var(--border-stone)',
           }}
