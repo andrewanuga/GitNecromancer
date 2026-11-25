@@ -1,3 +1,4 @@
+import { extractImports } from './astAutopsy';
 import type { DiffLine, ResurrectionOutput, Tombstone } from './types';
 
 /**
@@ -113,6 +114,38 @@ export function verifyErrorHandlingPreserved(originalCode: string, resurrectedCo
 }
 
 /**
+ * Verifies that live resurrection did not invent speculative third-party imports
+ * absent from the original source, formerImports, Node built-ins, or targetHeadContext.
+ */
+export function verifyNoSpeculativeImports(
+  originalCode: string,
+  resurrectedCode: string,
+  formerImports: string[] = [],
+  targetHeadContext?: string,
+): boolean {
+  const allowed = new Set<string>([
+    ...extractImports(originalCode),
+    ...formerImports,
+    ...(targetHeadContext ? extractImports(targetHeadContext) : []),
+  ]);
+
+  const resurrectedImports = extractImports(resurrectedCode);
+  for (const specifier of resurrectedImports) {
+    if (allowed.has(specifier)) continue;
+    if (specifier.startsWith('node:')) continue;
+    if (targetHeadContext && targetHeadContext.includes(specifier)) continue;
+    // Allow explicitly annotated verification guards required by safe-resurrection-rules.md
+    const annotatedPattern = new RegExp(
+      `['"]${specifier.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"][^\\n]*TODO\\(necromancer\\)`,
+    );
+    if (annotatedPattern.test(resurrectedCode)) continue;
+    return false;
+  }
+
+  return true;
+}
+
+/**
  * AST-guided live modernization fallback for custom GitHub repos or local Git repos
  * invoked through the Kiro MCP Server.
  * Strictly follows `.kiro/steering/safe-resurrection-rules.md`:
@@ -144,16 +177,24 @@ function modernizeCodeLive(
     notes.push('Converted CommonJS require() bindings to ES Module imports with HEAD verification guards.');
   }
 
-  // 2. Upgrade module.exports -> export
+  // 2. Upgrade module.exports / exports.<name> -> ESM export
   if (/module\.exports\s*=/.test(code)) {
     code = code.replace(/module\.exports\s*=\s*/, 'export default ');
     notes.push('Migrated CommonJS module.exports to standard ESM export.');
   }
+  if (/^\s*exports\.([A-Za-z_$][A-Za-z0-9_$]*)\s*=/m.test(code)) {
+    code = code.replace(
+      /^(\s*)exports\.([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*/gm,
+      '$1export const $2 = ',
+    );
+    notes.push('Migrated CommonJS named `exports.<symbol>` bindings to named ESM exports.');
+  }
 
-  // 3. Upgrade legacy var declarations to const/let
+  // 3. Upgrade legacy var declarations to let (loop counters) / const
   if (/\bvar\s+/.test(code)) {
+    code = code.replace(/\bfor\s*\(\s*var\s+/g, 'for (let ');
     code = code.replace(/\bvar\s+/g, 'const ');
-    notes.push('Replaced legacy `var` bindings with block-scoped `const` declarations.');
+    notes.push('Replaced legacy `var` bindings with block-scoped `let`/`const` declarations.');
   }
 
   // 4. Upgrade untyped catch (err) to TypeScript strict catch (err: unknown)
@@ -250,6 +291,12 @@ export function resurrectTombstone(
     tombstone.code,
     live.resurrectedCode,
   );
+  const noSpeculativeImports = verifyNoSpeculativeImports(
+    tombstone.code,
+    live.resurrectedCode,
+    tombstone.formerImports,
+    targetHeadContext,
+  );
 
   return {
     tombstoneId: tombstone.id,
@@ -269,7 +316,7 @@ export function resurrectTombstone(
     migrationNotes: live.migrationNotes,
     safetyAudit: {
       errorHandlingPreserved,
-      noSpeculativeImports: true,
+      noSpeculativeImports,
       typesModernized: true,
       steeringDoc: '.kiro/steering/safe-resurrection-rules.md',
     },

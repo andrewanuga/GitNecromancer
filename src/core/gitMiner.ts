@@ -198,6 +198,8 @@ export interface MineGitHubOptions {
  * detects stale branch ghosts, and caches the snapshot in IndexedDB.
  */
 export const MAX_COMMIT_SCAN_DEPTH = 300;
+export const DEFAULT_AUTHENTICATED_COMMIT_DEPTH = 200;
+export const STALE_BRANCH_THRESHOLD_DAYS = 60;
 const MAX_TOMBSTONES_PER_SNAPSHOT = 500;
 
 export async function mineGitHubRepository(
@@ -212,7 +214,7 @@ export async function mineGitHubRepository(
   const repoFullName = `${parsed.owner}/${parsed.repo}`;
   const maxCommits = Math.min(
     MAX_COMMIT_SCAN_DEPTH,
-    Math.max(5, options?.maxCommits ?? (options?.token ? 100 : 18)),
+    Math.max(5, options?.maxCommits ?? (options?.token ? DEFAULT_AUTHENTICATED_COMMIT_DEPTH : 18)),
   );
 
   if (!options?.bypassCache) {
@@ -311,7 +313,7 @@ export async function mineGitHubRepository(
           commit: { message: string; author: { name: string; date: string } };
         }>(`https://api.github.com/repos/${parsed.owner}/${parsed.repo}/commits/${branch.commit.sha}`);
         const ageDays = Math.floor((now - Date.parse(bCommit.commit.author.date)) / 86_400_000);
-        if (ageDays >= 30) {
+        if (ageDays > STALE_BRANCH_THRESHOLD_DAYS) {
           staleBranches.push({
             name: branch.name,
             lastCommitDate: bCommit.commit.author.date,

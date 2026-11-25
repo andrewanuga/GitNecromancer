@@ -131,7 +131,7 @@ export function computeComplexityScore(code: string): number {
     .replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '""');
 
   const branchRegex =
-    /\b(?:if|else\s+if|for|while|case|catch)\b|&&|\|\||\?\?|\?(?!\.)/g;
+    /\b(?:if|else\s+if|for|while|switch|case|catch)\b|&&|\|\||\?\?|\?(?!\.)/g;
   const matches = stripped.match(branchRegex);
   return 1 + (matches ? matches.length : 0);
 }
@@ -251,8 +251,9 @@ export function extractDeletedSymbols(deletedCode: string, filename: string): Ex
       const current = lines[j];
       blockLines.push(current);
 
-      // Count braces outside string literals
+      // Count braces outside string literals and comments
       const sanitized = current
+        .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/\/\/.*$/, '')
         .replace(/(["'`])(?:\\.|(?!\1).)*\1/g, '');
 

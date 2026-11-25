@@ -1,9 +1,14 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { analyzeCommitDiff, extractDeletedSymbols } from '../src/core/astAutopsy';
+import {
+  analyzeCommitDiff,
+  computeComplexityScore,
+  extractDeletedSymbols,
+} from '../src/core/astAutopsy';
 import {
   resurrectTombstone,
   verifyErrorHandlingPreserved,
+  verifyNoSpeculativeImports,
 } from '../src/core/resurrectionEngine';
 import { SHOWCASE_CRYPTS } from '../src/data/crypts/index';
 
@@ -142,5 +147,53 @@ describe('AST Autopsy & Safe Resurrection — fast-check Property-Based Tests', 
         expect(res.sideBySideDiff.length).toBeGreaterThan(0);
       }
     }
+  });
+
+  it('safely modernizes CJS exports, for-loop var counters, switch complexity, and rejects speculative imports', () => {
+    const legacyCode = [
+      `const crypto = require('crypto');`,
+      `exports.sumWithSwitch = function sumWithSwitch(mode, items) {`,
+      `  var total = 0;`,
+      `  for (var i = 0; i < items.length; i++) {`,
+      `    switch (mode) {`,
+      `      case 'double': total += items[i] * 2; break;`,
+      `      default: total += items[i];`,
+      `    }`,
+      `  }`,
+      `  return total;`,
+      `};`,
+    ].join('\n');
+
+    expect(computeComplexityScore(legacyCode)).toBeGreaterThanOrEqual(4); // base + for + switch + case
+
+    const res = resurrectTombstone({
+      id: 'tomb-cjs-test',
+      symbolName: 'sumWithSwitch',
+      symbolKind: 'function',
+      filePath: 'src/legacy/math.js',
+      directory: 'src/legacy',
+      commitSha: 'abcdef1234567890',
+      author: 'Tester',
+      deletedAt: '2025-01-01T00:00:00Z',
+      causeOfDeath: 'chore: drop CJS helper',
+      linesDeleted: 11,
+      complexityScore: computeComplexityScore(legacyCode),
+      code: legacyCode,
+      formerImports: ['crypto'],
+      language: 'javascript',
+      referencedRecently: false,
+    });
+
+    expect(res.resurrectedCode).toContain('for (let i = 0;');
+    expect(res.resurrectedCode).toContain('export const sumWithSwitch =');
+    expect(res.resurrectedCode).toContain('TODO(necromancer)');
+    expect(res.safetyAudit.noSpeculativeImports).toBe(true);
+    expect(
+      verifyNoSpeculativeImports(
+        legacyCode,
+        `import magic from 'non-existent-pkg';\n${res.resurrectedCode}`,
+        ['crypto'],
+      ),
+    ).toBe(false);
   });
 });

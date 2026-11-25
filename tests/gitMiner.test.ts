@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAX_COMMIT_SCAN_DEPTH, mineGitHubRepository } from '../src/core/gitMiner';
+import {
+  MAX_COMMIT_SCAN_DEPTH,
+  mineGitHubRepository,
+  STALE_BRANCH_THRESHOLD_DAYS,
+} from '../src/core/gitMiner';
 
 describe('GitHub Live Miner — 300-Commit Pagination', () => {
   afterEach(() => {
@@ -101,5 +105,110 @@ describe('GitHub Live Miner — 300-Commit Pagination', () => {
     expect(snapshot.commitsScanned).toBe(300);
     expect(snapshot.tombstones).toHaveLength(1);
     expect(snapshot.tombstones[0].symbolName).toBe('buriedHelper');
+  });
+
+  it('classifies only non-default branches older than 60 days as Stale Branch Ghosts (FR-01D)', async () => {
+    expect(STALE_BRANCH_THRESHOLD_DAYS).toBe(60);
+
+    const now = Date.now();
+    const recentIso = new Date(now - 45 * 86_400_000).toISOString();
+    const staleIso = new Date(now - 90 * 86_400_000).toISOString();
+
+    const mockFetch = vi.fn(async (url: string) => {
+      if (url.endsWith('/repos/acme/ghosts')) {
+        return new Response(
+          JSON.stringify({
+            full_name: 'acme/ghosts',
+            description: 'Branch test repo',
+            default_branch: 'main',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/commits?')) {
+        return new Response(
+          JSON.stringify([
+            {
+              sha: 'deadbeef0001',
+              html_url: 'https://github.com/acme/ghosts/commit/deadbeef0001',
+              parents: [],
+              commit: {
+                message: 'chore: remove legacy util',
+                author: { name: 'Reaper', date: staleIso },
+              },
+              author: { login: 'reaper' },
+            },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/branches?')) {
+        return new Response(
+          JSON.stringify([
+            { name: 'main', commit: { sha: 'mainsha00001', url: '' } },
+            { name: 'feat/recent-45d', commit: { sha: 'recentsha001', url: '' } },
+            { name: 'legacy/abandoned-90d', commit: { sha: 'stalesha0001', url: '' } },
+          ]),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/commits/recentsha001')) {
+        return new Response(
+          JSON.stringify({
+            commit: { message: 'wip recent', author: { name: 'Dev A', date: recentIso } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/commits/stalesha0001')) {
+        return new Response(
+          JSON.stringify({
+            commit: { message: 'wip abandoned', author: { name: 'Dev B', date: staleIso } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/commits/deadbeef0001')) {
+        return new Response(
+          JSON.stringify({
+            sha: 'deadbeef0001',
+            html_url: 'https://github.com/acme/ghosts/commit/deadbeef0001',
+            parents: [],
+            commit: {
+              message: 'chore: remove legacy util',
+              author: { name: 'Reaper', date: staleIso },
+            },
+            author: { login: 'reaper' },
+            files: [
+              {
+                filename: 'src/old.ts',
+                status: 'removed',
+                deletions: 4,
+                additions: 0,
+                patch: [
+                  '@@ -1,4 +0,0 @@',
+                  '-export function oldFn(n: number) {',
+                  '-  return n + 1;',
+                  '-}',
+                ].join('\n'),
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    vi.stubGlobal('fetch', mockFetch);
+
+    const snapshot = await mineGitHubRepository('acme/ghosts', {
+      maxCommits: 5,
+      bypassCache: true,
+    });
+
+    expect(snapshot.staleBranches).toHaveLength(1);
+    expect(snapshot.staleBranches[0].name).toBe('legacy/abandoned-90d');
+    expect(snapshot.staleBranches[0].ageDays).toBeGreaterThan(60);
   });
 });

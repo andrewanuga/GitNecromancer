@@ -1,7 +1,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createGitNecromancerServer } from '../mcp-server/index';
+import { createGitNecromancerServer, startHttpMcpServer } from '../mcp-server/index';
 
 describe('Kiro MCP Server (git-necromancer) Protocol Integration', () => {
   let client: Client;
@@ -72,7 +73,49 @@ describe('Kiro MCP Server (git-necromancer) Protocol Integration', () => {
     expect(parsed.symbolName).toBe('TokenBucketRateLimiter');
     expect(parsed.safetyAudit.errorHandlingPreserved).toBe(true);
     expect(parsed.safetyAudit.noSpeculativeImports).toBe(true);
-    expect(parsed.resurrectedCode).toContain('export class TokenBucketRateLimiter');
+    expect(resurrectedCodeCheck(parsed.resurrectedCode)).toBe(true);
     expect(parsed.unifiedPatch).toContain('diff --git a/src/rate-limit/tokenBucket.ts');
   });
+
+  it('serves the MCP protocol over Streamable HTTP (/mcp) and exposes GET /health', async () => {
+    const httpHandle = await startHttpMcpServer({ port: 0, host: '127.0.0.1' });
+    const httpClient = new Client({ name: 'kiro-http-test-client', version: '1.0.0' });
+
+    try {
+      const healthRes = await fetch(`http://127.0.0.1:${httpHandle.port}/health`);
+      expect(healthRes.status).toBe(200);
+      const healthJson = (await healthRes.json()) as { status: string; tools: string[] };
+      expect(healthJson.status).toBe('ok');
+      expect(healthJson.tools).toEqual(['list_tombstones', 'inspect_corpse', 'resurrect_symbol']);
+
+      const transport = new StreamableHTTPClientTransport(new URL(httpHandle.url));
+      await httpClient.connect(transport);
+
+      const { tools } = await httpClient.listTools();
+      expect(tools.map((t) => t.name).sort()).toEqual([
+        'inspect_corpse',
+        'list_tombstones',
+        'resurrect_symbol',
+      ]);
+
+      const res = await httpClient.callTool({
+        name: 'resurrect_symbol',
+        arguments: {
+          cryptId: 'stripe/checkout-v2-catacombs',
+          symbol: 'TokenBucketRateLimiter',
+        },
+      });
+      const content = res.content as Array<{ type: string; text: string }>;
+      const parsed = JSON.parse(content[0].text);
+      expect(parsed.symbolName).toBe('TokenBucketRateLimiter');
+      expect(parsed.safetyAudit.errorHandlingPreserved).toBe(true);
+    } finally {
+      await httpClient.close();
+      await httpHandle.close();
+    }
+  });
 });
+
+function resurrectedCodeCheck(code: string): boolean {
+  return code.includes('export class TokenBucketRateLimiter');
+}

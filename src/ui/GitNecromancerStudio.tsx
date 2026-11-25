@@ -46,7 +46,7 @@ export function GitNecromancerStudio() {
   // Live GitHub Repo Ingestion
   const [repoInput, setRepoInput] = useState('');
   const [githubPat, setGithubPat] = useState('');
-  const [commitDepth, setCommitDepth] = useState(30);
+  const [commitDepth, setCommitDepth] = useState(200);
   const [showPatBox, setShowPatBox] = useState(false);
   const [miningState, setMiningState] = useState<{
     loading: boolean;
@@ -404,8 +404,8 @@ export function GitNecromancerStudio() {
                     aria-label="Commit scan depth up to 300 commits"
                     className="necromancer-range w-full"
                   />
-                  <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-                    {[30, 100, 150, 300].map((preset) => (
+                  <div className="grid grid-cols-5 gap-1.5 pt-0.5">
+                    {[30, 100, 150, 200, 300].map((preset) => (
                       <button
                         key={preset}
                         type="button"

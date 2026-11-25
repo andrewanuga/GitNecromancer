@@ -44,8 +44,10 @@ npm run dev
 # 3. Run the fast-check PBT & Kiro MCP test suite
 npm test
 
-# 4. Run the standalone Kiro MCP Server (stdio)
+# 4. Run the standalone Kiro MCP Server (stdio or Streamable HTTP)
 npm run mcp
+# Or Streamable HTTP transport on http://127.0.0.1:3333/mcp
+npm run mcp:http
 ```
 
 ---

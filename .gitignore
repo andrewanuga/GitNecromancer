@@ -8,3 +8,4 @@ dist-mcp/
 .env.local
 coverage/
 next-env.d.ts
+*.tsbuildinfo

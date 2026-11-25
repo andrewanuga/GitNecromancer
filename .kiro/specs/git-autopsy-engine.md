@@ -8,7 +8,7 @@ The Git Autopsy Engine extracts deleted files, functions, classes, hooks, and mo
 ### 1. Commit & Diff Ingestion (`gitMiner.ts`)
 - **FR-01A**: Support instant offline loading of 3 pre-indexed JSON showcase crypts without hitting GitHub API rate limits.
 - **FR-01B**: Support live GitHub repository mining via REST API (`GET /repos/:owner/:repo/commits`, `GET /repos/:owner/:repo/commits/:sha`, `GET /repos/:owner/:repo/branches`) with optional user Personal Access Token (`Authorization: Bearer <token>`).
-- **FR-01C**: Cap live commit traversal to 300 commits via paginated GitHub REST API requests (up to 3 pages × 100 commits; default 30 unauthenticated, configurable up to 300 with PAT) and cache mined `GraveyardSnapshot` objects in IndexedDB (`git-necromancer-crypts-v1`).
+- **FR-01C**: Cap live commit traversal to 300 commits via paginated GitHub REST API requests (up to 3 pages × 100 commits; default 200 in Studio UI and authenticated scans, configurable 5–300 with presets `30 / 100 / 150 / 200 / 300`) and cache mined `GraveyardSnapshot` objects in IndexedDB (`git-necromancer-crypts-v1`).
 - **FR-01D**: Identify Stale Branch Ghosts (non-default branches whose latest commit is older than 60 days) and compute repository-wide Cursed Grounds analytics:
   - Total Lines Buried
   - Most Lethal Commit ("The Great Purge")

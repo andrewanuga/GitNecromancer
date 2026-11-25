@@ -1,7 +1,7 @@
 # Spec: Kiro MCP Resurrection Protocol (`mcp-server/index.ts`)
 
 ## Overview
-The GitNecromancer MCP Server turns Kiro IDE/CLI into an interactive dead-code archaeologist. It runs over standard MCP `stdio` transport and works against both local Git repositories and bundled showcase crypts.
+The GitNecromancer MCP Server turns Kiro IDE/CLI into an interactive dead-code archaeologist. It runs over standard MCP `stdio` transport (default) or Streamable HTTP (`--http`, `/mcp` + `/health`) and works against both local Git repositories and bundled showcase crypts.
 
 ## Registered MCP Tools
 

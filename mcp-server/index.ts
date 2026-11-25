@@ -1,6 +1,9 @@
 #!/usr/bin/env node
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
 import { classifyMonumentKind } from '../src/core/graveyardLayout';
 import { resurrectTombstone } from '../src/core/resurrectionEngine';
@@ -276,17 +279,139 @@ export function createGitNecromancerServer(): McpServer {
   return server;
 }
 
-// Only start stdio transport when executed directly as CLI entry point
+export interface HttpMcpServerHandle {
+  server: Server;
+  port: number;
+  url: string;
+  close: () => Promise<void>;
+}
+
+/**
+ * Starts the GitNecromancer MCP server over Streamable HTTP transport (`POST/GET/DELETE /mcp`)
+ * alongside a `GET /health` probe endpoint.
+ */
+export async function startHttpMcpServer(options?: {
+  port?: number;
+  host?: string;
+}): Promise<HttpMcpServerHandle> {
+  const host = options?.host ?? '127.0.0.1';
+  const requestedPort = options?.port ?? Number(process.env.PORT || 3333);
+
+  const httpServer = createServer(async (req: IncomingMessage, res: ServerResponse) => {
+    const reqUrl = new URL(req.url ?? '/', `http://${req.headers.host ?? `${host}:${requestedPort}`}`);
+
+    if (reqUrl.pathname === '/health' && req.method === 'GET') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: 'ok',
+          server: 'git-necromancer',
+          version: '1.0.0',
+          transport: 'streamable-http',
+          endpoint: '/mcp',
+          tools: ['list_tombstones', 'inspect_corpse', 'resurrect_symbol'],
+        }),
+      );
+      return;
+    }
+
+    if (reqUrl.pathname !== '/mcp') {
+      res.writeHead(404, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Not found. Use /mcp for MCP Streamable HTTP or /health.' }));
+      return;
+    }
+
+    const mcpServer = createGitNecromancerServer();
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+
+    res.on('close', () => {
+      void transport.close();
+      void mcpServer.close();
+    });
+
+    try {
+      await mcpServer.connect(transport);
+      await transport.handleRequest(req, res);
+    } catch (err) {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            error: {
+              code: -32603,
+              message: err instanceof Error ? err.message : 'Internal MCP server error',
+            },
+            id: null,
+          }),
+        );
+      }
+    }
+  });
+
+  await new Promise<void>((resolve, reject) => {
+    httpServer.once('error', reject);
+    httpServer.listen(requestedPort, host, () => {
+      httpServer.off('error', reject);
+      resolve();
+    });
+  });
+
+  const addr = httpServer.address() as AddressInfo;
+  const actualPort = addr.port;
+  const url = `http://${host}:${actualPort}/mcp`;
+
+  return {
+    server: httpServer,
+    port: actualPort,
+    url,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        httpServer.close((err) => (err ? reject(err) : resolve()));
+      }),
+  };
+}
+
+function parsePortArg(argv: string[]): number | undefined {
+  const idx = argv.findIndex((a) => a === '--port' || a === '-p');
+  if (idx >= 0 && argv[idx + 1]) {
+    const parsed = Number(argv[idx + 1]);
+    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535) {
+      return parsed;
+    }
+  }
+  return undefined;
+}
+
+// Only start transport when executed directly as CLI entry point
 const isMain =
   typeof process !== 'undefined' &&
   process.argv[1] &&
   (process.argv[1].endsWith('index.ts') || process.argv[1].endsWith('index.js'));
 
 if (isMain) {
-  const server = createGitNecromancerServer();
-  const transport = new StdioServerTransport();
-  server.connect(transport).catch((err) => {
-    console.error('[git-necromancer-mcp] Fatal startup error:', err);
-    process.exit(1);
-  });
+  const useHttp =
+    process.argv.includes('--http') ||
+    process.env.MCP_TRANSPORT?.toLowerCase() === 'http';
+
+  if (useHttp) {
+    const port = parsePortArg(process.argv);
+    startHttpMcpServer({ port })
+      .then((handle) => {
+        console.error(`[git-necromancer-mcp] Streamable HTTP server listening at ${handle.url}`);
+      })
+      .catch((err) => {
+        console.error('[git-necromancer-mcp] Fatal HTTP startup error:', err);
+        process.exit(1);
+      });
+  } else {
+    const server = createGitNecromancerServer();
+    const transport = new StdioServerTransport();
+    server.connect(transport).catch((err) => {
+      console.error('[git-necromancer-mcp] Fatal startup error:', err);
+      process.exit(1);
+    });
+  }
 }

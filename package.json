@@ -4,6 +4,11 @@
   "description": "Interactive Codebase Graveyard & Kiro MCP Dead-Code Resurrection Studio — Kiroween 2026 Costume Contest",
   "type": "module",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheclaOrg/Git-Necromancer.git"
+  },
+  "homepage": "https://github.com/TheclaOrg/Git-Necromancer#readme",
   "bin": {
     "git-necromancer-mcp": "./dist-mcp/index.js"
   },
@@ -15,6 +20,7 @@
     "start": "next start",
     "lint": "tsc --noEmit",
     "mcp": "tsx mcp-server/index.ts",
+    "mcp:http": "tsx mcp-server/index.ts --http",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:pbt": "vitest run tests/graveyardLayout.pbt.test.ts tests/astAutopsy.pbt.test.ts"
@@ -32,6 +38,7 @@
     "@types/node": "^22.15.21",
     "@types/react": "^19.1.6",
     "@types/react-dom": "^19.1.5",
+    "esbuild": "^0.28.2",
     "fast-check": "^4.1.1",
     "postcss": "^8.5.3",
     "tailwindcss": "^4.1.7",

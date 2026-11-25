@@ -170,7 +170,7 @@ export function McpGuideModal({ open, repoFullName, onClose }: McpGuideModalProp
               “Use git-necromancer to list tombstones in <span className="text-violet-400">{repoFullName}</span>, inspect the deleted rate limiter or getInitialProps bridge, and resurrect it cleanly for HEAD.”
             </p>
             <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-              Run standalone locally via <code className="font-mono">npm run mcp</code>. Safety invariants enforced by <code className="font-mono">.kiro/steering/safe-resurrection-rules.md</code>.
+              Run standalone locally via <code className="font-mono">npm run mcp</code> (stdio) or <code className="font-mono">npm run mcp:http</code> (Streamable HTTP on <code className="font-mono">/mcp</code>). Safety invariants enforced by <code className="font-mono">.kiro/steering/safe-resurrection-rules.md</code>.
             </p>
           </div>
         </div>

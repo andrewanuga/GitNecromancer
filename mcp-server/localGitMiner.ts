@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { analyzeCommitDiff, type DiffFileInput } from '../src/core/astAutopsy';
-import { computeCursedAnalytics } from '../src/core/gitMiner';
+import { computeCursedAnalytics, STALE_BRANCH_THRESHOLD_DAYS } from '../src/core/gitMiner';
 import type { GraveyardSnapshot, StaleBranchGhost, Tombstone } from '../src/core/types';
 
 function runGit(repoPath: string, args: string[]): string {
@@ -135,7 +135,7 @@ export function mineLocalGitRepository(repoPathInput: string, maxCommits = 40): 
       const [name, dateIso, author, subject] = line.split('\x1f');
       if (!name || name === headBranch) continue;
       const ageDays = Math.floor((now - Date.parse(dateIso)) / 86_400_000);
-      if (ageDays >= 30) {
+      if (ageDays > STALE_BRANCH_THRESHOLD_DAYS) {
         staleBranches.push({
           name,
           lastCommitDate: dateIso,
