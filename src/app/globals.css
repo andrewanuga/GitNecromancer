@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
 :root {
+  --font-gothic: "Cinzel", Georgia, serif;
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --bg-crypt: #06050a;
   --bg-panel: #0b0a10;
   --bg-slate: #12111a;
