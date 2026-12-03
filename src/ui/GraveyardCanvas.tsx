@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Compass, LocateFixed, Maximize2, Minus, Plus, Sparkles } from 'lucide-react';
+import { Maximize2, Minus, Plus } from 'lucide-react';
 import type { DistrictLayout, GraveyardLayoutResult, MonumentLayout, Tombstone } from '@/core/types';
 
 export interface CameraTarget {
@@ -780,9 +780,9 @@ export function GraveyardCanvas({
               height * 0.5,
               Math.max(width, height) * 0.85,
             );
-            bgGrad.addColorStop(0, '#161128');
-            bgGrad.addColorStop(0.55, '#0C0916');
-            bgGrad.addColorStop(1, '#07050C');
+            bgGrad.addColorStop(0, '#0e0c17');
+            bgGrad.addColorStop(0.55, '#07060c');
+            bgGrad.addColorStop(1, '#040307');
             ctx.fillStyle = bgGrad;
             ctx.fillRect(0, 0, width, height);
           }
@@ -1077,15 +1077,14 @@ export function GraveyardCanvas({
 
       {/* Subtle hint pill */}
       <div
-        className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 hidden md:flex items-center gap-2 rounded-full border px-3.5 py-1 text-xs backdrop-blur-md"
+        className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 hidden md:flex items-center gap-2 rounded-full border px-3.5 py-1 text-[11px] backdrop-blur-md"
         style={{
-          backgroundColor: daylight ? 'rgba(255,255,255,0.88)' : 'rgba(15,12,26,0.78)',
+          backgroundColor: daylight ? 'rgba(255,255,255,0.9)' : 'rgba(11,10,16,0.82)',
           borderColor: 'var(--border-subtle)',
           color: 'var(--text-secondary)',
         }}
       >
-        <Compass className="w-3.5 h-3.5 text-violet-400" />
-        <span>Drag to pan • Scroll to zoom • Click any monument for Autopsy & Kiro MCP Resurrection</span>
+        <span>Drag to pan • Scroll to zoom • Click any monument for Autopsy &amp; Resurrection</span>
       </div>
 
       {/* Hover Tooltip */}
@@ -1101,7 +1100,7 @@ export function GraveyardCanvas({
               Math.max(12, (containerRef.current?.clientHeight ?? 600) - 168),
               Math.max(12, hoveredMonument.screenY - 24),
             ),
-            backgroundColor: daylight ? 'rgba(255,255,255,0.97)' : 'rgba(17, 13, 29, 0.96)',
+            backgroundColor: daylight ? 'rgba(255,255,255,0.97)' : 'rgba(11, 10, 16, 0.96)',
             borderColor: 'var(--border-stone)',
           }}
         >
@@ -1109,7 +1108,7 @@ export function GraveyardCanvas({
             <span className="font-mono text-xs font-semibold truncate text-violet-400">
               {hoveredMonument.monument.tombstone.symbolName}
             </span>
-            <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-300">
+            <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">
               {hoveredMonument.monument.monumentKind}
             </span>
           </div>
@@ -1119,16 +1118,14 @@ export function GraveyardCanvas({
           <p className="text-xs line-clamp-2 mb-2" style={{ color: 'var(--text-secondary)' }}>
             “{hoveredMonument.monument.tombstone.causeOfDeath}”
           </p>
-          <div className="flex items-center justify-between text-[11px] font-mono pt-1.5 border-t border-violet-500/15">
+          <div className="flex items-center justify-between text-[11px] font-mono pt-1.5 border-t border-white/[0.06]">
             <span className="text-rose-400 font-medium">
               -{hoveredMonument.monument.tombstone.linesDeleted} LOC
             </span>
             <span className="opacity-75">
               {hoveredMonument.monument.tombstone.deletedAt.slice(0, 10)}
             </span>
-            <span className="flex items-center gap-1 text-teal-400">
-              <Sparkles className="w-3 h-3" /> Autopsy
-            </span>
+            <span className="text-teal-400">Inspect →</span>
           </div>
         </div>
       )}
@@ -1136,14 +1133,14 @@ export function GraveyardCanvas({
       {/* Selected indicator badge if minimap is visible */}
       {selectedId && (
         <div
-          className="pointer-events-none absolute bottom-5 right-48 hidden lg:flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-mono"
+          className="pointer-events-none absolute bottom-5 right-48 hidden lg:flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-mono"
           style={{
-            backgroundColor: daylight ? 'rgba(255,255,255,0.92)' : 'rgba(19,16,30,0.88)',
+            backgroundColor: daylight ? 'rgba(255,255,255,0.92)' : 'rgba(11,10,16,0.9)',
             borderColor: 'var(--border-stone)',
             color: 'var(--accent-teal)',
           }}
         >
-          <LocateFixed className="w-3.5 h-3.5" />
+          <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
           <span>Corpse Selected</span>
         </div>
       )}

@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Copy, Cpu, ShieldCheck, Terminal, Wrench, X } from 'lucide-react';
+import { Check, Copy, Terminal, X } from 'lucide-react';
+import { NecromancerLogo } from './NecromancerLogo';
 
 interface McpGuideModalProps {
   open: boolean;
@@ -74,10 +75,8 @@ export function McpGuideModal({ open, repoFullName, onClose }: McpGuideModalProp
             borderColor: 'var(--border-stone)',
           }}
         >
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-violet-500/20 border border-violet-400/35 flex items-center justify-center">
-              <Cpu className="w-5 h-5 text-violet-400" />
-            </div>
+          <div className="flex items-center gap-3">
+            <NecromancerLogo size={36} />
             <div>
               <h2 className="font-gothic text-lg font-bold">Kiro MCP Resurrection Server</h2>
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
@@ -120,8 +119,7 @@ export function McpGuideModal({ open, repoFullName, onClose }: McpGuideModalProp
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <div className="font-mono text-xs font-semibold text-teal-400 flex items-center gap-1.5 mb-1">
-                  <Wrench className="w-3.5 h-3.5" />
+                <div className="font-mono text-xs font-semibold text-teal-400 mb-1">
                   {tool.name}
                 </div>
                 <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
@@ -172,8 +170,7 @@ export function McpGuideModal({ open, repoFullName, onClose }: McpGuideModalProp
               borderColor: 'rgba(45, 212, 191, 0.25)',
             }}
           >
-            <div className="font-semibold text-teal-400 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4" />
+            <div className="font-semibold text-teal-400">
               Try in Kiro IDE / CLI
             </div>
             <p className="font-mono text-[11.5px] leading-relaxed">

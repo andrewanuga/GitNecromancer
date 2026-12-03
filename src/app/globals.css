@@ -1,20 +1,20 @@
 @import "tailwindcss";
 
 :root {
-  --bg-crypt: #090710;
-  --bg-panel: #13101e;
-  --bg-slate: #1e1b2e;
-  --bg-elevated: #252138;
-  --border-stone: rgba(139, 92, 246, 0.22);
-  --border-subtle: rgba(226, 220, 232, 0.1);
-  --text-primary: #ede9f5;
-  --text-secondary: #a89ec0;
-  --text-muted: #766d91;
+  --bg-crypt: #06050a;
+  --bg-panel: #0b0a10;
+  --bg-slate: #12111a;
+  --bg-elevated: #191824;
+  --border-stone: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.065);
+  --text-primary: #f1eff7;
+  --text-secondary: #9c97ad;
+  --text-muted: #6c677f;
   --accent-violet: #8b5cf6;
   --accent-teal: #2dd4bf;
   --accent-crimson: #f43f5e;
   --accent-gold: #d4af37;
-  --code-bg: #0c0a15;
+  --code-bg: #08070d;
 }
 
 [data-theme="daylight"] {

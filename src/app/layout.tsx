@@ -24,14 +24,18 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'GitNecromancer — Interactive Codebase Graveyard & Kiro MCP Resurrection Studio',
+  title: 'GitNecromancer — Codebase Graveyard & Kiro MCP Resurrection Studio',
   description:
     'Transform any Git repository into an interactive gothic graveyard of deleted functions, files, and branches — with one-click Kiro MCP dead-code resurrection.',
   keywords: ['Git', 'Code Archaeology', 'Kiro', 'MCP', 'Dead Code', 'AST', 'Kiroween 2026'],
+  icons: {
+    icon: '/icon.svg',
+    shortcut: '/icon.svg',
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: '#090710',
+  themeColor: '#06050a',
   width: 'device-width',
   initialScale: 1,
 };

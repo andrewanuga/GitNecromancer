@@ -3,18 +3,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Cpu,
-  Filter,
-  Github,
-  KeyRound,
+  Check,
+  ChevronDown,
   Loader2,
-  Moon,
   Search,
-  Skull,
-  Sparkles,
-  Sun,
-  Volume2,
-  VolumeX,
+  SlidersHorizontal,
   X,
 } from 'lucide-react';
 import { mineGitHubRepository } from '@/core/gitMiner';
@@ -26,9 +19,19 @@ import { AutopsyDrawer } from './AutopsyDrawer';
 import { CursedAnalyticsPanel } from './CursedAnalyticsPanel';
 import { type CameraTarget, GraveyardCanvas } from './GraveyardCanvas';
 import { McpGuideModal } from './McpGuideModal';
+import { NecromancerLogo } from './NecromancerLogo';
 import { TimelineScrubber } from './TimelineScrubber';
 
 type MonumentFilter = 'all' | MonumentKind | 'spectral';
+type OpenDropdown = 'none' | 'crypt' | 'filter' | 'controls';
+
+const FILTER_OPTIONS: ReadonlyArray<{ id: MonumentFilter; label: string; hint: string }> = [
+  { id: 'all', label: 'All Graves', hint: 'Show every monument' },
+  { id: 'tombstone', label: 'Tombstones', hint: '< 200 LOC deleted' },
+  { id: 'obelisk', label: 'Obelisks', hint: '200–449 LOC deleted' },
+  { id: 'mausoleum', label: 'Mausoleums', hint: '450+ LOC or deleted dir' },
+  { id: 'spectral', label: 'Referenced', hint: 'Linked in recent commits/issues' },
+];
 
 export function GitNecromancerStudio() {
   const [snapshot, setSnapshot] = useState<GraveyardSnapshot>(SHOWCASE_CRYPTS[0]);
@@ -47,7 +50,7 @@ export function GitNecromancerStudio() {
   const [repoInput, setRepoInput] = useState('');
   const [githubPat, setGithubPat] = useState('');
   const [commitDepth, setCommitDepth] = useState(200);
-  const [showPatBox, setShowPatBox] = useState(false);
+  const [openDropdown, setOpenDropdown] = useState<OpenDropdown>('none');
   const [miningState, setMiningState] = useState<{
     loading: boolean;
     status: string;
@@ -60,7 +63,7 @@ export function GitNecromancerStudio() {
   const [cameraTarget, setCameraTarget] = useState<CameraTarget | null>(null);
   const cameraNonceRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const patFormRef = useRef<HTMLFormElement | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   // Timeline Scrubber ("Rewind the Century")
   const { minMs, maxMs } = useMemo(() => {
@@ -111,7 +114,7 @@ export function GitNecromancerStudio() {
     };
   }, []);
 
-  // Keyboard shortcuts: `/` focuses search; `Escape` dismisses popover or search dropdown
+  // Keyboard shortcuts: `/` focuses search; `Escape` dismisses open dropdown or search
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -120,10 +123,11 @@ export function GitNecromancerStudio() {
         document.activeElement?.tagName !== 'TEXTAREA'
       ) {
         e.preventDefault();
+        setOpenDropdown('none');
         searchInputRef.current?.focus();
       } else if (e.key === 'Escape') {
-        if (showPatBox) {
-          setShowPatBox(false);
+        if (openDropdown !== 'none') {
+          setOpenDropdown('none');
         } else if (document.activeElement === searchInputRef.current) {
           setSearchQuery('');
           searchInputRef.current?.blur();
@@ -132,19 +136,19 @@ export function GitNecromancerStudio() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showPatBox]);
+  }, [openDropdown]);
 
-  // Dismiss Exhumation Settings popover on outside click
+  // Dismiss header dropdowns on outside click
   useEffect(() => {
-    if (!showPatBox) return;
+    if (openDropdown === 'none') return;
     const onPointerDown = (e: PointerEvent) => {
-      if (patFormRef.current && !patFormRef.current.contains(e.target as Node)) {
-        setShowPatBox(false);
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setOpenDropdown('none');
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
     return () => window.removeEventListener('pointerdown', onPointerDown);
-  }, [showPatBox]);
+  }, [openDropdown]);
 
   // Timeline playback loop
   useEffect(() => {
@@ -231,6 +235,7 @@ export function GitNecromancerStudio() {
         flyToCoordinates(mon.centerX, mon.centerY - 20, 1.35);
       }
       setSelectedTombstone(tomb);
+      setSearchQuery('');
     },
     [layout.monuments, flyToCoordinates],
   );
@@ -256,6 +261,7 @@ export function GitNecromancerStudio() {
     e.preventDefault();
     if (!repoInput.trim() || miningState.loading) return;
 
+    setOpenDropdown('none');
     setMiningState({
       loading: true,
       status: 'Summoning repository history…',
@@ -273,12 +279,18 @@ export function GitNecromancerStudio() {
       });
       setSnapshot(mined);
       setMiningState({ loading: false, status: '', percent: 100, error: null });
-      setShowPatBox(false);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Failed to mine GitHub repository.';
       setMiningState({ loading: false, status: '', percent: 0, error: message });
     }
   };
+
+  const toggleDropdown = (name: Exclude<OpenDropdown, 'none'>) => {
+    setOpenDropdown((prev) => (prev === name ? 'none' : name));
+  };
+
+  const activeFilterLabel =
+    FILTER_OPTIONS.find((f) => f.id === monumentFilter)?.label ?? 'All Graves';
 
   return (
     <div
@@ -288,348 +300,519 @@ export function GitNecromancerStudio() {
         color: 'var(--text-primary)',
       }}
     >
-      {/* Top Gothic Command Header */}
+      {/* Unified Dark Obsidian Command Header */}
       <header
-        className="relative z-30 border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-3"
+        ref={headerRef}
+        className="relative z-30 h-14 shrink-0 border-b px-4 flex items-center justify-between gap-3"
         style={{
           backgroundColor: 'var(--bg-panel)',
           borderColor: 'var(--border-stone)',
         }}
       >
-        {/* Brand Emblem */}
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-600/30 to-teal-500/20 border border-violet-400/40 flex items-center justify-center shadow-lg">
-            <Skull className="w-5 h-5 text-violet-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="font-gothic text-base sm:text-lg font-bold tracking-wider">
-                GitNecromancer
-              </h1>
-              <span className="hidden xl:inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-violet-500/15 text-violet-400 border border-violet-500/25">
-                KIROWEEN 2026
-              </span>
-            </div>
-            <p className="text-[11px] hidden sm:block" style={{ color: 'var(--text-muted)' }}>
-              Codebase Graveyard &amp; Kiro MCP Resurrection Studio
-            </p>
-          </div>
+        {/* Left: Skull Logo + Wordmark */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <NecromancerLogo size={32} />
+          <h1 className="font-gothic text-[15px] sm:text-base font-bold tracking-[0.06em]">
+            GitNecromancer
+          </h1>
         </div>
 
-        {/* Pre-Indexed Showcase Crypt Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto max-w-full">
-          {SHOWCASE_CRYPTS.map((crypt) => {
-            const active = snapshot.id === crypt.id;
-            return (
-              <button
-                key={crypt.id}
-                type="button"
-                onClick={() => {
-                  setSnapshot(crypt);
-                  setMiningState((p) => ({ ...p, error: null }));
-                }}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-all whitespace-nowrap cursor-pointer ${
-                  active
-                    ? 'bg-violet-600 text-white border-violet-500 shadow-sm'
-                    : 'hover:border-violet-400/50'
-                }`}
-                style={
-                  active
-                    ? undefined
-                    : {
-                        backgroundColor: 'var(--bg-slate)',
-                        borderColor: 'var(--border-subtle)',
-                      }
-                }
-              >
-                {crypt.displayName}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Live GitHub Repo Summoner + Controls */}
-        <div className="flex items-center gap-2">
-          <form ref={patFormRef} onSubmit={handleMineGitHub} className="relative flex items-center">
-            <div
-              className="flex items-center rounded-lg border overflow-hidden"
+        {/* Center: Unified Repository Dropdown + Inline Search */}
+        <div className="flex items-center gap-2 flex-1 justify-center max-w-2xl min-w-0">
+          {/* Crypt & Repository Switcher Dropdown */}
+          <div className="relative shrink-0">
+            <button
+              type="button"
+              onClick={() => toggleDropdown('crypt')}
+              aria-expanded={openDropdown === 'crypt'}
+              aria-haspopup="true"
+              className="h-9 inline-flex items-center gap-2 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
               style={{
-                backgroundColor: 'var(--bg-slate)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor:
+                  openDropdown === 'crypt' ? 'var(--bg-elevated)' : 'var(--bg-slate)',
+                borderColor:
+                  openDropdown === 'crypt' ? 'var(--accent-violet)' : 'var(--border-subtle)',
               }}
             >
-              <Github className="w-3.5 h-3.5 ml-2.5 opacity-60 shrink-0" />
-              <input
-                type="text"
-                value={repoInput}
-                onChange={(e) => setRepoInput(e.target.value)}
-                placeholder="owner/repo..."
-                aria-label="GitHub repository owner/repo"
-                className="w-32 sm:w-40 bg-transparent px-2 py-1.5 text-xs font-mono focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPatBox((v) => !v)}
-                title="Commit scan depth (up to 300) & optional GitHub PAT"
-                className={`inline-flex items-center gap-1 px-1.5 py-1.5 text-[10px] font-mono hover:bg-violet-500/20 transition-colors cursor-pointer ${
-                  githubPat || commitDepth > 30 ? 'text-teal-400' : 'opacity-75'
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
+              <span className="font-mono truncate max-w-[140px] sm:max-w-[210px]">
+                {snapshot.repoFullName}
+              </span>
+              <span
+                className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded"
+                style={{
+                  backgroundColor: 'var(--bg-panel)',
+                  color: 'var(--text-secondary)',
+                }}
+              >
+                {snapshot.tombstones.length}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-60 transition-transform ${
+                  openDropdown === 'crypt' ? 'rotate-180' : ''
                 }`}
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                <span>{commitDepth}</span>
-              </button>
-              <button
-                type="submit"
-                disabled={miningState.loading || !repoInput.trim()}
-                className="px-2.5 py-1.5 text-xs font-semibold bg-violet-600 hover:bg-violet-500 disabled:opacity-45 text-white transition-colors cursor-pointer"
-              >
-                {miningState.loading ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  'Summon'
-                )}
-              </button>
-            </div>
+              />
+            </button>
 
-            {showPatBox && (
+            {openDropdown === 'crypt' && (
               <div
-                className="absolute right-0 top-11 z-50 w-80 rounded-xl border p-3.5 shadow-2xl space-y-3"
+                className="absolute left-0 top-11 z-50 w-[330px] sm:w-[360px] rounded-xl border shadow-2xl overflow-hidden"
                 style={{
                   backgroundColor: 'var(--bg-panel)',
                   borderColor: 'var(--border-stone)',
                 }}
               >
-                <div className="flex items-center justify-between text-xs font-semibold">
-                  <span>Exhumation Settings</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowPatBox(false)}
-                    className="opacity-65 hover:opacity-100 cursor-pointer"
+                {/* Showcase Crypts List */}
+                <div className="p-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
+                  <div
+                    className="px-2 py-1 text-[10px] font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--text-muted)' }}
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    Pre-Indexed Crypts
+                  </div>
+                  <div className="mt-1 space-y-0.5">
+                    {SHOWCASE_CRYPTS.map((crypt) => {
+                      const active = snapshot.id === crypt.id;
+                      return (
+                        <button
+                          key={crypt.id}
+                          type="button"
+                          onClick={() => {
+                            setSnapshot(crypt);
+                            setMiningState((p) => ({ ...p, error: null }));
+                            setOpenDropdown('none');
+                          }}
+                          className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                          style={{
+                            backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                          }}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-medium truncate flex items-center gap-1.5">
+                              {crypt.displayName}
+                              {active && <Check className="w-3.5 h-3.5 text-violet-400 shrink-0" />}
+                            </div>
+                            <div
+                              className="font-mono text-[10px] truncate"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {crypt.repoFullName}
+                            </div>
+                          </div>
+                          <span
+                            className="font-mono text-[10px] shrink-0"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            {crypt.tombstones.length} graves
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Commit Scan Depth Selector (5..300) */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium">Commit Scan Depth</span>
-                    <span className="font-mono text-violet-400 font-semibold">
-                      {commitDepth} commits
-                    </span>
+                {/* Live GitHub Repo Ingestion Form */}
+                <form onSubmit={handleMineGitHub} className="p-3 space-y-3">
+                  <div
+                    className="text-[10px] font-semibold uppercase tracking-widest"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    Summon Public GitHub Repo
                   </div>
-                  <input
-                    type="range"
-                    min={5}
-                    max={300}
-                    step={5}
-                    value={commitDepth}
-                    onChange={(e) => setCommitDepth(Number(e.target.value))}
-                    aria-label="Commit scan depth up to 300 commits"
-                    className="necromancer-range w-full"
-                  />
-                  <div className="grid grid-cols-5 gap-1.5 pt-0.5">
-                    {[30, 100, 150, 200, 300].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setCommitDepth(preset)}
-                        className={`py-1 rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
-                          commitDepth === preset
-                            ? 'bg-violet-600 text-white border-violet-500'
-                            : 'hover:border-violet-400/50 opacity-80'
-                        }`}
-                        style={
-                          commitDepth === preset
-                            ? undefined
-                            : { borderColor: 'var(--border-subtle)' }
-                        }
-                      >
-                        {preset}
-                      </button>
-                    ))}
-                  </div>
-                  {commitDepth > 45 && !githubPat.trim() && (
-                    <p className="text-[11px] text-amber-400 leading-snug pt-0.5">
-                      Scanning {commitDepth} commits requires a GitHub PAT below to avoid the 60 req/hr unauthenticated rate limit.
-                    </p>
-                  )}
-                </div>
 
-                <div className="border-t pt-2.5 space-y-1.5" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="text-xs font-medium">Optional GitHub PAT</div>
-                  <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                    Stays strictly in browser memory. Raises GitHub API limit from 60 to 5,000 req/hr (paginates up to 300 commits).
-                  </p>
-                  <input
-                    type="password"
-                    value={githubPat}
-                    onChange={(e) => setGithubPat(e.target.value)}
-                    placeholder="ghp_..."
-                    className="w-full rounded-lg border px-2.5 py-1.5 text-xs font-mono bg-transparent focus:outline-none focus:border-violet-400"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  />
-                </div>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={repoInput}
+                      onChange={(e) => setRepoInput(e.target.value)}
+                      placeholder="owner/repo or GitHub URL"
+                      aria-label="GitHub repository owner/repo"
+                      className="flex-1 h-8 rounded-lg border px-2.5 text-xs font-mono bg-transparent"
+                      style={{
+                        backgroundColor: 'var(--bg-slate)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                    <button
+                      type="submit"
+                      disabled={miningState.loading || !repoInput.trim()}
+                      className="h-8 px-3 rounded-lg text-xs font-semibold bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-white transition-colors cursor-pointer shrink-0"
+                    >
+                      {miningState.loading ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        'Summon'
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Commit Scan Depth Selector (5..300) */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span style={{ color: 'var(--text-secondary)' }}>Commit Scan Depth</span>
+                      <span className="font-mono font-semibold text-violet-400">
+                        {commitDepth} commits
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={5}
+                      max={300}
+                      step={5}
+                      value={commitDepth}
+                      onChange={(e) => setCommitDepth(Number(e.target.value))}
+                      aria-label="Commit scan depth up to 300 commits"
+                      className="necromancer-range w-full"
+                    />
+                    <div className="grid grid-cols-5 gap-1 pt-0.5">
+                      {[30, 100, 150, 200, 300].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setCommitDepth(preset)}
+                          className={`py-1 rounded-md text-[11px] font-mono border transition-colors cursor-pointer ${
+                            commitDepth === preset
+                              ? 'bg-violet-600 text-white border-violet-500'
+                              : 'opacity-75 hover:opacity-100'
+                          }`}
+                          style={
+                            commitDepth === preset
+                              ? undefined
+                              : {
+                                  backgroundColor: 'var(--bg-slate)',
+                                  borderColor: 'var(--border-subtle)',
+                                }
+                          }
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                    {commitDepth > 45 && !githubPat.trim() && (
+                      <p className="text-[11px] text-amber-400 leading-snug pt-0.5">
+                        Scanning {commitDepth} commits requires a GitHub PAT below to avoid the 60 req/hr unauthenticated limit.
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Optional GitHub PAT */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="gh-pat-input"
+                      className="block text-[11px]"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      Optional GitHub PAT{' '}
+                      <span style={{ color: 'var(--text-muted)' }}>(memory only, 5,000 req/hr)</span>
+                    </label>
+                    <input
+                      id="gh-pat-input"
+                      type="password"
+                      value={githubPat}
+                      onChange={(e) => setGithubPat(e.target.value)}
+                      placeholder="ghp_..."
+                      className="w-full h-8 rounded-lg border px-2.5 text-xs font-mono bg-transparent"
+                      style={{
+                        backgroundColor: 'var(--bg-slate)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    />
+                  </div>
+                </form>
               </div>
             )}
-          </form>
+          </div>
 
-          {/* Kiro MCP Modal Trigger */}
-          <button
-            type="button"
-            onClick={() => setMcpModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold text-teal-400 hover:bg-teal-500/15 transition-colors cursor-pointer"
-            style={{ borderColor: 'rgba(45, 212, 191, 0.35)' }}
-          >
-            <Cpu className="w-3.5 h-3.5" />
-            <span className="hidden md:inline">Kiro MCP</span>
-          </button>
+          {/* Compact Search Box with Quick-Jump Results */}
+          <div className="relative flex-1 min-w-[120px] max-w-sm hidden md:block">
+            <Search
+              className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search symbols, files, authors…"
+              aria-label="Search graveyard tombstones"
+              className="w-full h-9 rounded-lg border pl-8 pr-8 text-xs"
+              style={{
+                backgroundColor: 'var(--bg-slate)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                className="absolute right-2 top-1/2 -translate-y-1/2 opacity-60 hover:opacity-100 cursor-pointer"
+                aria-label="Clear search"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <kbd
+                className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded text-[10px] font-mono border"
+                style={{
+                  color: 'var(--text-muted)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                /
+              </kbd>
+            )}
 
-          {/* Ambient Soundscape Toggle (OFF by default) */}
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            title={soundEnabled ? 'Mute ambient wind & chimes' : 'Enable subtle gothic soundscape'}
-            aria-pressed={soundEnabled}
-            className={`p-2 rounded-lg border transition-colors cursor-pointer ${
-              soundEnabled ? 'border-violet-400 text-violet-400 bg-violet-500/15' : 'opacity-75 hover:opacity-100'
-            }`}
-            style={soundEnabled ? undefined : { borderColor: 'var(--border-subtle)' }}
-          >
-            {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-          </button>
-
-          {/* Daylight / Reduced Motion Toggle (WCAG AAA) */}
-          <button
-            type="button"
-            onClick={() => setDaylight((d) => !d)}
-            title="Toggle Daylight Archive / Reduced Motion Mode (WCAG AAA)"
-            aria-pressed={daylight}
-            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-medium transition-colors cursor-pointer ${
-              daylight
-                ? 'bg-amber-100 text-stone-900 border-stone-400'
-                : 'hover:bg-violet-500/15'
-            }`}
-            style={daylight ? undefined : { borderColor: 'var(--border-subtle)' }}
-          >
-            {daylight ? <Moon className="w-3.5 h-3.5" /> : <Sun className="w-3.5 h-3.5 text-amber-300" />}
-            <span className="hidden lg:inline">{daylight ? 'Crypt Mode' : 'Daylight'}</span>
-          </button>
+            {/* Quick-Jump Dropdown */}
+            {searchQuery.trim().length > 0 && (
+              <div
+                className="absolute left-0 right-0 top-11 z-50 rounded-xl border shadow-2xl overflow-hidden max-h-64 overflow-y-auto"
+                style={{
+                  backgroundColor: 'var(--bg-panel)',
+                  borderColor: 'var(--border-stone)',
+                }}
+              >
+                {searchResults.length === 0 ? (
+                  <div className="px-3 py-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No buried symbols match “{searchQuery}”.
+                  </div>
+                ) : (
+                  searchResults.slice(0, 8).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => handleJumpToTombstone(t)}
+                      className="w-full text-left px-3 py-2 border-b last:border-b-0 hover:bg-white/[0.04] flex items-center justify-between gap-2 cursor-pointer"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <div className="min-w-0">
+                        <div className="font-mono text-xs font-semibold text-violet-400 truncate">
+                          {t.symbolName}
+                        </div>
+                        <div
+                          className="font-mono text-[10px] truncate"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          {t.filePath}
+                        </div>
+                      </div>
+                      <span className="font-mono text-[10px] text-rose-400 shrink-0">
+                        -{t.linesDeleted}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
         </div>
-      </header>
 
-      {/* Secondary Search & Filter Toolbar */}
-      <div
-        className="relative z-20 border-b px-4 py-2 flex flex-wrap items-center justify-between gap-2"
-        style={{
-          backgroundColor: 'var(--bg-slate)',
-          borderColor: 'var(--border-subtle)',
-        }}
-      >
-        {/* Search Box with Quick-Jump Results */}
-        <div className="relative flex-1 min-w-[200px] max-w-md">
-          <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 opacity-60 pointer-events-none" />
-          <input
-            ref={searchInputRef}
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search dead functions, files, authors, epitaphs… (press /)"
-            aria-label="Search graveyard tombstones"
-            className="w-full rounded-lg border pl-8 pr-7 py-1.5 text-xs bg-transparent focus:outline-none focus:border-violet-400"
-            style={{
-              backgroundColor: 'var(--bg-panel)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          />
-          {searchQuery && (
+        {/* Right: Filter Dropdown + Unified Studio Controls Dropdown */}
+        <div className="flex items-center gap-2 shrink-0">
+          {/* Monument Filter Dropdown */}
+          <div className="relative">
             <button
               type="button"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 opacity-65 hover:opacity-100 cursor-pointer"
-              aria-label="Clear search"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-
-          {/* Quick-Jump Dropdown */}
-          {searchQuery.trim().length > 0 && (
-            <div
-              className="absolute left-0 right-0 top-10 z-50 rounded-xl border shadow-2xl overflow-hidden max-h-60 overflow-y-auto"
+              onClick={() => toggleDropdown('filter')}
+              aria-expanded={openDropdown === 'filter'}
+              aria-haspopup="true"
+              className="h-9 inline-flex items-center gap-2 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
               style={{
-                backgroundColor: 'var(--bg-panel)',
-                borderColor: 'var(--border-stone)',
+                backgroundColor:
+                  openDropdown === 'filter' ? 'var(--bg-elevated)' : 'var(--bg-slate)',
+                borderColor:
+                  monumentFilter !== 'all' || openDropdown === 'filter'
+                    ? 'var(--accent-violet)'
+                    : 'var(--border-subtle)',
               }}
             >
-              {searchResults.length === 0 ? (
-                <div className="px-3 py-2.5 text-xs opacity-65">
-                  No buried symbols match “{searchQuery}”.
-                </div>
-              ) : (
-                searchResults.slice(0, 8).map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => handleJumpToTombstone(t)}
-                    className="w-full text-left px-3 py-2 border-b last:border-b-0 hover:bg-violet-500/15 flex items-center justify-between gap-2 cursor-pointer"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="min-w-0">
-                      <div className="font-mono text-xs font-semibold text-violet-400 truncate">
-                        {t.symbolName}
-                      </div>
-                      <div className="font-mono text-[10px] opacity-65 truncate">{t.filePath}</div>
-                    </div>
-                    <span className="font-mono text-[10px] text-rose-400 shrink-0">
-                      -{t.linesDeleted} LOC
-                    </span>
-                  </button>
-                ))
+              {monumentFilter !== 'all' && (
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
               )}
-            </div>
-          )}
-        </div>
-
-        {/* Monument Filter Chips */}
-        <div className="flex items-center gap-1.5 flex-wrap text-xs">
-          <Filter className="w-3.5 h-3.5 opacity-60 mr-0.5 hidden sm:inline" />
-          {(
-            [
-              { id: 'all', label: 'All Graves' },
-              { id: 'tombstone', label: 'Tombstones' },
-              { id: 'obelisk', label: 'Obelisks (200+)' },
-              { id: 'mausoleum', label: 'Mausoleums' },
-              { id: 'spectral', label: 'Spectral Glow' },
-            ] as const
-          ).map((chip) => {
-            const active = monumentFilter === chip.id;
-            return (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setMonumentFilter(chip.id)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors cursor-pointer ${
-                  active
-                    ? 'bg-violet-600 text-white border-violet-500'
-                    : 'hover:border-violet-400/50 opacity-85'
+              <span className="hidden sm:inline">{activeFilterLabel}</span>
+              <span className="sm:hidden">Filter</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-60 transition-transform ${
+                  openDropdown === 'filter' ? 'rotate-180' : ''
                 }`}
-                style={
-                  active
-                    ? undefined
-                    : {
-                        backgroundColor: 'var(--bg-panel)',
-                        borderColor: 'var(--border-subtle)',
-                      }
-                }
+              />
+            </button>
+
+            {openDropdown === 'filter' && (
+              <div
+                className="absolute right-0 top-11 z-50 w-56 rounded-xl border p-1.5 shadow-2xl space-y-0.5"
+                style={{
+                  backgroundColor: 'var(--bg-panel)',
+                  borderColor: 'var(--border-stone)',
+                }}
               >
-                {chip.id === 'spectral' && <Sparkles className="w-3 h-3" />}
-                {chip.label}
-              </button>
-            );
-          })}
+                {FILTER_OPTIONS.map((opt) => {
+                  const active = monumentFilter === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setMonumentFilter(opt.id);
+                        setOpenDropdown('none');
+                      }}
+                      className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer"
+                      style={{
+                        backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
+                      }}
+                    >
+                      <div>
+                        <div className="text-xs font-medium">{opt.label}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                          {opt.hint}
+                        </div>
+                      </div>
+                      {active && <Check className="w-3.5 h-3.5 text-violet-400 shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Unified Controls Dropdown (Kiro MCP, Daylight, Audio, Sidebar) */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => toggleDropdown('controls')}
+              aria-expanded={openDropdown === 'controls'}
+              aria-haspopup="true"
+              aria-label="Studio controls and Kiro MCP menu"
+              className="h-9 inline-flex items-center gap-2 px-3 rounded-lg border text-xs font-medium transition-colors cursor-pointer"
+              style={{
+                backgroundColor:
+                  openDropdown === 'controls' ? 'var(--bg-elevated)' : 'var(--bg-slate)',
+                borderColor:
+                  openDropdown === 'controls' ? 'var(--accent-violet)' : 'var(--border-subtle)',
+              }}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Menu</span>
+              {(daylight || soundEnabled) && (
+                <span className="w-1.5 h-1.5 rounded-full bg-teal-400 shrink-0" />
+              )}
+              <ChevronDown
+                className={`w-3.5 h-3.5 opacity-60 transition-transform ${
+                  openDropdown === 'controls' ? 'rotate-180' : ''
+                }`}
+              />
+            </button>
+
+            {openDropdown === 'controls' && (
+              <div
+                className="absolute right-0 top-11 z-50 w-64 rounded-xl border p-2 shadow-2xl space-y-1"
+                style={{
+                  backgroundColor: 'var(--bg-panel)',
+                  borderColor: 'var(--border-stone)',
+                }}
+              >
+                <div
+                  className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-widest"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  Studio Controls
+                </div>
+
+                {/* Kiro MCP Modal Trigger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenDropdown('none');
+                    setMcpModalOpen(true);
+                  }}
+                  className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-medium text-teal-400">Kiro MCP Server</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Stdio &amp; HTTP setup guide
+                    </div>
+                  </div>
+                  <span className="font-mono text-[10px] px-1.5 py-0.5 rounded border text-teal-400 border-teal-500/30">
+                    MCP
+                  </span>
+                </button>
+
+                <div className="my-1 border-t" style={{ borderColor: 'var(--border-subtle)' }} />
+
+                {/* Daylight / Reduced Motion Toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={daylight}
+                  onClick={() => setDaylight((d) => !d)}
+                  className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-medium">Daylight Archive</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      WCAG AAA &amp; reduced motion
+                    </div>
+                  </div>
+                  <span
+                    className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
+                      daylight ? 'bg-violet-600 justify-end' : 'bg-white/15 justify-start'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+
+                {/* Ambient Soundscape Toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={soundEnabled}
+                  onClick={handleToggleSound}
+                  className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-medium">Ambient Soundscape</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Procedural wind &amp; chimes
+                    </div>
+                  </div>
+                  <span
+                    className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
+                      soundEnabled ? 'bg-teal-600 justify-end' : 'bg-white/15 justify-start'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+
+                {/* Analytics Sidebar Toggle */}
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={!sidebarCollapsed}
+                  onClick={() => setSidebarCollapsed((c) => !c)}
+                  className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 hover:bg-white/[0.04] transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="text-xs font-medium">Analytics Sidebar</div>
+                    <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      Cursed Grounds &amp; Reapers
+                    </div>
+                  </div>
+                  <span
+                    className={`w-8 h-4.5 rounded-full p-0.5 transition-colors flex items-center ${
+                      !sidebarCollapsed ? 'bg-violet-600 justify-end' : 'bg-white/15 justify-start'
+                    }`}
+                  >
+                    <span className="w-3.5 h-3.5 rounded-full bg-white shadow" />
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
       {/* Live Mining Progress / Error Banner */}
       {(miningState.loading || miningState.error) && (
@@ -637,18 +820,18 @@ export function GitNecromancerStudio() {
           className="relative z-20 px-4 py-2 border-b text-xs flex items-center justify-between gap-3"
           style={{
             backgroundColor: miningState.error
-              ? 'rgba(244, 63, 94, 0.14)'
-              : 'rgba(139, 92, 246, 0.14)',
+              ? 'rgba(244, 63, 94, 0.12)'
+              : 'rgba(139, 92, 246, 0.12)',
             borderColor: miningState.error
-              ? 'rgba(244, 63, 94, 0.4)'
-              : 'rgba(139, 92, 246, 0.35)',
+              ? 'rgba(244, 63, 94, 0.35)'
+              : 'rgba(139, 92, 246, 0.3)',
           }}
         >
           {miningState.loading ? (
             <div className="flex items-center gap-3 flex-1">
               <Loader2 className="w-4 h-4 animate-spin text-violet-400 shrink-0" />
               <span className="font-mono">{miningState.status}</span>
-              <div className="flex-1 max-w-xs h-1.5 rounded-full overflow-hidden bg-black/30">
+              <div className="flex-1 max-w-xs h-1.5 rounded-full overflow-hidden bg-black/40">
                 <div
                   className="h-full bg-violet-500 transition-all duration-300"
                   style={{ width: `${miningState.percent}%` }}

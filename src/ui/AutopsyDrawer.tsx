@@ -3,27 +3,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Calendar,
   Check,
   CheckCircle2,
-  Code2,
   Copy,
   Download,
   ExternalLink,
-  FileCode2,
   GitCommitHorizontal,
   ShieldCheck,
-  Skull,
-  Sparkles,
   Terminal,
-  User,
-  Wand2,
   X,
 } from 'lucide-react';
 import { classifyMonumentKind, computeWeathering } from '@/core/graveyardLayout';
 import { resurrectTombstone } from '@/core/resurrectionEngine';
 import type { ResurrectionOutput, Tombstone } from '@/core/types';
 import { HighlightedCodeLine } from './CodeHighlighter';
+import { NecromancerLogo } from './NecromancerLogo';
 
 interface AutopsyDrawerProps {
   tombstone: Tombstone | null;
@@ -137,10 +131,10 @@ export function AutopsyDrawer({
               style={{
                 backgroundColor:
                   monumentKind === 'mausoleum'
-                    ? 'rgba(244, 63, 94, 0.2)'
+                    ? 'rgba(244, 63, 94, 0.16)'
                     : monumentKind === 'obelisk'
-                      ? 'rgba(139, 92, 246, 0.22)'
-                      : 'rgba(148, 163, 184, 0.18)',
+                      ? 'rgba(139, 92, 246, 0.18)'
+                      : 'rgba(148, 163, 184, 0.14)',
                 color:
                   monumentKind === 'mausoleum'
                     ? 'var(--accent-crimson)'
@@ -149,20 +143,19 @@ export function AutopsyDrawer({
                       : 'var(--text-secondary)',
               }}
             >
-              <Skull className="w-3 h-3" />
               {monumentKind} • {tombstone.symbolKind}
             </span>
 
             {tombstone.referencedRecently && (
               <span
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium"
+                className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-medium"
                 style={{
-                  backgroundColor: 'rgba(139, 92, 246, 0.2)',
+                  backgroundColor: 'rgba(139, 92, 246, 0.16)',
                   color: 'var(--accent-violet)',
                 }}
               >
-                <Sparkles className="w-3 h-3" />
-                Spectral Glow (Referenced)
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
+                Referenced Recently
               </span>
             )}
 
@@ -210,20 +203,18 @@ export function AutopsyDrawer({
           </div>
           <p className="text-sm font-medium leading-snug">“{tombstone.causeOfDeath}”</p>
           {tombstone.referencedIssue && (
-            <p className="text-xs mt-1.5 flex items-center gap-1.5 text-violet-400">
-              <Sparkles className="w-3.5 h-3.5 shrink-0" />
-              <span>Haunting reference: {tombstone.referencedIssue}</span>
+            <p className="text-xs mt-1.5 flex items-center gap-2 text-violet-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
+              <span>Referenced in: {tombstone.referencedIssue}</span>
             </p>
           )}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
           <span className="inline-flex items-center gap-1.5">
-            <User className="w-3.5 h-3.5 text-violet-400" />
-            Grim Reaper: <strong className="font-medium text-current">{tombstone.author}</strong>
+            Author: <strong className="font-medium text-current">{tombstone.author}</strong>
           </span>
           <span className="inline-flex items-center gap-1.5">
-            <Calendar className="w-3.5 h-3.5 text-violet-400" />
             Buried: <span className="font-mono">{tombstone.deletedAt.slice(0, 10)}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 font-mono">
@@ -257,10 +248,9 @@ export function AutopsyDrawer({
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'autopsy'
                 ? 'bg-violet-600 text-white'
-                : 'hover:bg-violet-500/15 opacity-80'
+                : 'hover:bg-white/[0.05] opacity-80'
             }`}
           >
-            <FileCode2 className="w-3.5 h-3.5" />
             Corpse Autopsy
           </button>
           <button
@@ -269,10 +259,9 @@ export function AutopsyDrawer({
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
               activeTab === 'resurrect'
                 ? 'bg-teal-600 text-white'
-                : 'border border-teal-500/40 text-teal-400 hover:bg-teal-500/15'
+                : 'border border-teal-500/35 text-teal-400 hover:bg-teal-500/10'
             }`}
           >
-            <Wand2 className="w-3.5 h-3.5" />
             {resurrection ? 'Kiro MCP Resurrection' : 'Resurrect via Kiro MCP'}
           </button>
         </div>
@@ -334,8 +323,7 @@ export function AutopsyDrawer({
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <span className="flex items-center gap-2 text-rose-400">
-                  <Code2 className="w-3.5 h-3.5" />
+                <span className="text-rose-400">
                   Buried Source ({codeLines.length} lines)
                 </span>
                 <button
@@ -383,8 +371,7 @@ export function AutopsyDrawer({
               }}
             >
               <div>
-                <h3 className="text-sm font-semibold flex items-center gap-1.5 text-teal-400">
-                  <Wand2 className="w-4 h-4" />
+                <h3 className="text-sm font-semibold text-teal-400">
                   Ready to resurrect `{tombstone.symbolName}`?
                 </h3>
                 <p className="text-xs mt-1" style={{ color: 'var(--text-secondary)' }}>
@@ -402,8 +389,8 @@ export function AutopsyDrawer({
           </>
         ) : ritualStage === 'summoning' ? (
           <div className="py-16 flex flex-col items-center justify-center text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-violet-500/20 border border-violet-400/40 flex items-center justify-center animate-pulse">
-              <Wand2 className="w-7 h-7 text-teal-400" />
+            <div className="animate-pulse">
+              <NecromancerLogo size={48} />
             </div>
             <div>
               <h3 className="font-gothic text-lg font-semibold">

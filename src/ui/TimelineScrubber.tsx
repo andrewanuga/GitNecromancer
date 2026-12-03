@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo } from 'react';
-import { History, Pause, Play, RotateCcw } from 'lucide-react';
+import { Pause, Play, RotateCcw } from 'lucide-react';
 import type { Tombstone } from '@/core/types';
 
 interface TimelineScrubberProps {
@@ -82,8 +82,7 @@ export function TimelineScrubber({
       </div>
 
       {/* Label */}
-      <div className="hidden md:flex items-center gap-1.5 text-xs shrink-0">
-        <History className="w-3.5 h-3.5 text-violet-400" />
+      <div className="hidden md:flex items-center text-xs shrink-0">
         <span className="font-gothic font-semibold tracking-wide">Rewind the Century</span>
       </div>
 

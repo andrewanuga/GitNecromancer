@@ -1,18 +1,7 @@
 'use client';
 
 import React from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  CloudFog,
-  Flame,
-  Ghost,
-  GitBranch,
-  Landmark,
-  Skull,
-  Sparkles,
-  Swords,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, GitBranch } from 'lucide-react';
 import type { CursedDistrictStat, GraveyardSnapshot } from '@/core/types';
 
 interface CursedAnalyticsPanelProps {
@@ -47,13 +36,13 @@ export function CursedAnalyticsPanel({
         >
           <ChevronRight className="w-4 h-4 text-violet-400" />
         </button>
-        <div className="mt-4 flex flex-col items-center gap-4 text-[10px] font-mono opacity-75">
+        <div className="mt-4 flex flex-col items-center gap-4 text-[10px] font-mono opacity-80">
           <div className="flex flex-col items-center gap-1" title="Total Lines Buried">
-            <Skull className="w-4 h-4 text-rose-400" />
+            <span className="w-2 h-2 rounded-full bg-rose-400" />
             <span>{analytics.totalLinesBuried}</span>
           </div>
           <div className="flex flex-col items-center gap-1" title="Stale Branch Ghosts">
-            <Ghost className="w-4 h-4 text-teal-400" />
+            <span className="w-2 h-2 rounded-full bg-teal-400" />
             <span>{analytics.staleBranchCount}</span>
           </div>
         </div>
@@ -81,11 +70,10 @@ export function CursedAnalyticsPanel({
         style={{ borderColor: 'var(--border-subtle)' }}
       >
         <div className="min-w-0">
-          <h2 className="font-gothic text-sm font-bold tracking-wider flex items-center gap-1.5">
-            <Flame className="w-4 h-4 text-rose-400 shrink-0" />
+          <h2 className="font-gothic text-sm font-bold tracking-wider">
             Cursed Grounds
           </h2>
-          <p className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-[11px] font-mono truncate" style={{ color: 'var(--text-muted)' }}>
             {snapshot.repoFullName}
           </p>
         </div>
@@ -144,8 +132,8 @@ export function CursedAnalyticsPanel({
         {analytics.mostLethalCommit && (
           <section className="space-y-2">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-rose-400 flex items-center gap-1.5">
-                <Skull className="w-3.5 h-3.5" />
+              <h3 className="text-[11px] font-semibold uppercase tracking-wider text-rose-400 flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
                 The Great Purge
               </h3>
               <span className="font-mono text-[10px] text-rose-400">
@@ -184,8 +172,8 @@ export function CursedAnalyticsPanel({
 
         {/* Cursed Grounds (Directory Hotspots - Click to Fly Camera) */}
         <section className="space-y-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 text-violet-400">
-            <Landmark className="w-3.5 h-3.5" />
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-2 text-violet-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
             Districts (Click to Fly)
           </h3>
           <div className="space-y-1.5">
@@ -229,8 +217,8 @@ export function CursedAnalyticsPanel({
 
         {/* Top Grim Reapers */}
         <section className="space-y-2">
-          <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 text-amber-400">
-            <Swords className="w-3.5 h-3.5" />
+          <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-2 text-amber-400">
+            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
             Top Grim Reapers
           </h3>
           <div className="space-y-2">
@@ -259,12 +247,11 @@ export function CursedAnalyticsPanel({
         {/* Stale Branch Ghosts (Drives Spectral Fog Density) */}
         <section className="space-y-2">
           <div className="flex items-center justify-between">
-            <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-1.5 text-teal-400">
-              <Ghost className="w-3.5 h-3.5" />
-              Stale Branch Ghosts ({staleBranches.length})
+            <h3 className="text-[11px] font-semibold uppercase tracking-wider flex items-center gap-2 text-teal-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
+              Stale Branches ({staleBranches.length})
             </h3>
-            <span className="inline-flex items-center gap-1 font-mono text-[10px] text-teal-400">
-              <CloudFog className="w-3 h-3" />
+            <span className="font-mono text-[10px] text-teal-400">
               Fog {Math.round(analytics.fogDensity * 100)}%
             </span>
           </div>
@@ -314,20 +301,20 @@ export function CursedAnalyticsPanel({
           </div>
           <div className="grid grid-cols-1 gap-1.5">
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-sm bg-slate-400 shrink-0" />
-              <span>Height & Monument = Lines Deleted (200+ Obelisk, 450+ Crypt)</span>
+              <span className="w-2 h-2 rounded-sm bg-slate-400 shrink-0" />
+              <span>Height &amp; Monument = Lines Deleted (200+ Obelisk, 450+ Crypt)</span>
             </div>
             <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-sm bg-teal-400/70 shrink-0" />
-              <span>Moss & Cracks = Months Since Burial</span>
+              <span className="w-2 h-2 rounded-sm bg-teal-400/70 shrink-0" />
+              <span>Moss &amp; Cracks = Months Since Burial</span>
             </div>
             <div className="flex items-center gap-2">
-              <Sparkles className="w-3 h-3 text-violet-400 shrink-0" />
-              <span>Violet Glow = Referenced in Recent Issues/Commits</span>
+              <span className="w-2 h-2 rounded-full bg-violet-400 shrink-0" />
+              <span>Violet Aura = Referenced in Recent Issues/Commits</span>
             </div>
             <div className="flex items-center gap-2">
-              <CloudFog className="w-3 h-3 text-teal-400 shrink-0" />
-              <span>Fog Density = Abandoned Stale Branch Ghosts</span>
+              <span className="w-2 h-2 rounded-full bg-teal-400 shrink-0" />
+              <span>Fog Density = Abandoned Stale Branches</span>
             </div>
           </div>
         </section>
