@@ -126,21 +126,24 @@ input[type="range"].necromancer-range {
 }
 
 input[type="range"].necromancer-range::-webkit-slider-runnable-track {
-  height: 6px;
+  height: 4px;
   border-radius: 999px;
-  background: rgba(139, 92, 246, 0.22);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="daylight"] input[type="range"].necromancer-range::-webkit-slider-runnable-track {
+  background: rgba(20, 16, 32, 0.18);
 }
 
 input[type="range"].necromancer-range::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 18px;
-  height: 18px;
-  margin-top: -6px;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
   border-radius: 50%;
   background: var(--accent-violet);
-  border: 2px solid var(--bg-crypt);
-  box-shadow: 0 0 12px rgba(139, 92, 246, 0.75);
+  border: 2px solid var(--bg-panel);
   transition: transform 150ms ease;
 }
 

@@ -38,6 +38,28 @@ function truncateLabel(text: string, maxChars: number): string {
   return `${text.slice(0, maxChars - 1)}…`;
 }
 
+function formatSymbolKindTag(kind: Tombstone['symbolKind']): string {
+  switch (kind) {
+    case 'function':
+      return 'fn';
+    case 'class':
+      return 'class';
+    case 'component':
+      return 'ui';
+    case 'hook':
+      return 'hook';
+    case 'interface':
+      return 'iface';
+    case 'type':
+      return 'type';
+    case 'directory':
+      return 'dir';
+    case 'module':
+    default:
+      return 'mod';
+  }
+}
+
 export function GraveyardCanvas({
   layout,
   visibleIds,
@@ -177,7 +199,7 @@ export function GraveyardCanvas({
           worldX >= m.x - 6 &&
           worldX <= m.x + m.width + 6 &&
           worldY >= topY &&
-          worldY <= m.y + m.height + 6
+          worldY <= m.y + m.height + 16
         ) {
           return m;
         }
@@ -187,8 +209,48 @@ export function GraveyardCanvas({
     [layout.monuments, visibleIds],
   );
 
+  // Hit-test click inside the bottom-right minimap to jump camera directly
+  const tryPanFromMinimap = (clientX: number, clientY: number): boolean => {
+    const canvas = canvasRef.current;
+    if (!canvas || layout.districts.length === 0) return false;
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width;
+    const height = rect.height;
+    if (width <= 540 || height <= 380) return false;
+
+    const mmW = 164;
+    const mmH = 112;
+    const mmX = width - mmW - 16;
+    const mmY = height - mmH - 16;
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+
+    if (sx < mmX || sx > mmX + mmW || sy < mmY || sy > mmY + mmH) {
+      return false;
+    }
+
+    const { bounds } = layout;
+    const padTop = 18;
+    const scale = Math.min((mmW - 16) / bounds.width, (mmH - padTop - 10) / bounds.height);
+    const offsetX = mmX + (mmW - bounds.width * scale) / 2 - bounds.minX * scale;
+    const offsetY = mmY + padTop + (mmH - padTop - bounds.height * scale) / 2 - bounds.minY * scale;
+
+    const targetWorldX = (sx - offsetX) / scale;
+    const targetWorldY = (sy - offsetY) / scale;
+
+    const cam = cameraRef.current;
+    cam.targetX = targetWorldX;
+    cam.targetY = targetWorldY;
+    cam.targetZoom = cam.zoom;
+    cam.animating = true;
+    return true;
+  };
+
   // Pointer handlers
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (tryPanFromMinimap(e.clientX, e.clientY)) {
+      return;
+    }
     e.currentTarget.setPointerCapture(e.pointerId);
     const cam = cameraRef.current;
     cam.animating = false;
@@ -371,32 +433,57 @@ export function GraveyardCanvas({
         ctx.fillRect(cx - 5, cy - 5, 10, 10);
       }
 
-      // Engraved gothic district plaque
-      const plaqueW = Math.min(d.width - 36, Math.max(190, d.displayName.length * 10.5 + 56));
-      const plaqueX = d.x + 18;
+      // Engraved gothic district plaque with directory, grave count, LOC, and churn tag
+      const isHighChurn = d.cursedIntensity > 0.65;
+      const subText = `${truncateLabel(d.directory, 24)}  ·  ${d.tombstoneCount} ${
+        d.tombstoneCount === 1 ? 'grave' : 'graves'
+      }  ·  -${d.linesDeleted.toLocaleString()} LOC`;
+      const minNeededW = Math.max(
+        d.displayName.length * 9.5 + (isHighChurn ? 96 : 32),
+        subText.length * 6.2 + 28,
+      );
+      const plaqueW = Math.min(d.width - 32, Math.max(210, minNeededW));
+      const plaqueX = d.x + 16;
       const plaqueY = d.y + 14;
 
-      ctx.fillStyle = isDaylight ? '#FFFFFF' : '#1B162C';
-      ctx.strokeStyle = isDaylight ? 'rgba(45, 35, 70, 0.32)' : 'rgba(139, 92, 246, 0.38)';
-      ctx.lineWidth = 1.25;
+      ctx.fillStyle = isDaylight ? '#FFFFFF' : '#13111E';
+      ctx.strokeStyle = isDaylight
+        ? 'rgba(45, 35, 70, 0.32)'
+        : isHighChurn
+          ? 'rgba(244, 63, 94, 0.42)'
+          : 'rgba(255, 255, 255, 0.14)';
+      ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(plaqueX, plaqueY, plaqueW, 34, 7);
+      ctx.roundRect(plaqueX, plaqueY, plaqueW, 38, 7);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = isDaylight ? '#181226' : '#EDE9F5';
-      ctx.font = '600 13px Cinzel, Georgia, serif';
+      ctx.fillStyle = isDaylight ? '#181226' : '#F1EFF7';
+      ctx.font = '600 12.5px Cinzel, Georgia, serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(truncateLabel(d.displayName, 26), plaqueX + 12, plaqueY + 12);
-
-      ctx.fillStyle = isDaylight ? '#4B4261' : '#968CB5';
-      ctx.font = '500 10px "JetBrains Mono", monospace';
       ctx.fillText(
-        `${d.directory}  •  ${d.linesDeleted.toLocaleString()} LOC buried`,
+        truncateLabel(d.displayName, isHighChurn ? 20 : 28),
         plaqueX + 12,
-        plaqueY + 25,
+        plaqueY + 12.5,
       );
+
+      if (isHighChurn && plaqueW >= 220) {
+        const tagText = 'HIGH CHURN';
+        ctx.font = '600 8.5px "JetBrains Mono", monospace';
+        const tagW = ctx.measureText(tagText).width + 10;
+        const tagX = plaqueX + plaqueW - tagW - 10;
+        ctx.fillStyle = isDaylight ? 'rgba(136, 19, 55, 0.12)' : 'rgba(244, 63, 94, 0.2)';
+        ctx.beginPath();
+        ctx.roundRect(tagX, plaqueY + 5.5, tagW, 14, 4);
+        ctx.fill();
+        ctx.fillStyle = isDaylight ? '#881337' : '#FB7185';
+        ctx.fillText(tagText, tagX + 5, plaqueY + 13);
+      }
+
+      ctx.fillStyle = isDaylight ? '#4B4261' : '#9C97AD';
+      ctx.font = '500 10px "JetBrains Mono", monospace';
+      ctx.fillText(subText, plaqueX + 12, plaqueY + 27.5);
 
       ctx.restore();
     };
@@ -406,6 +493,7 @@ export function GraveyardCanvas({
       m: MonumentLayout,
       rise: number,
       timeSec: number,
+      zoom: number,
       isSelected: boolean,
       isHovered: boolean,
       isHighlighted: boolean,
@@ -663,56 +751,85 @@ export function GraveyardCanvas({
         }
       }
 
-      // Engraved name plate below monument (crisp Inter / JetBrains Mono readability)
+      // Engraved descriptive nameplate below monument (zoom-aware LOD)
       ctx.rotate(-m.tiltAngle);
       const label = truncateLabel(tombstone.symbolName, 17);
+      const showDetailRow = zoom >= 0.68 || isSelected || isHovered;
+      const kindTag = formatSymbolKindTag(tombstone.symbolKind);
+      const yearShort = tombstone.deletedAt.slice(2, 4);
+      const metaText = `${kindTag} · -${tombstone.linesDeleted}L · '${yearShort}`;
+
       ctx.font = '600 10.5px "JetBrains Mono", monospace';
-      const textWidth = ctx.measureText(label).width;
-      const pillW = Math.max(58, textWidth + 14);
+      const nameW = ctx.measureText(label).width;
+      ctx.font = '500 8.5px "JetBrains Mono", monospace';
+      const metaW = showDetailRow ? ctx.measureText(metaText).width : 0;
+
+      const pillW = Math.min(108, Math.max(64, Math.max(nameW, metaW) + 14));
+      const pillH = showDetailRow ? 27 : 18;
 
       ctx.fillStyle = isDaylight
         ? isSelected
           ? '#110D1B'
-          : 'rgba(255, 255, 255, 0.94)'
+          : 'rgba(255, 255, 255, 0.95)'
         : isSelected
           ? '#2DD4BF'
-          : 'rgba(13, 10, 24, 0.88)';
+          : 'rgba(11, 10, 16, 0.92)';
       ctx.strokeStyle = isSelected
         ? isDaylight
           ? '#0F766E'
           : '#2DD4BF'
-        : isDaylight
-          ? 'rgba(45, 35, 70, 0.3)'
-          : 'rgba(139, 92, 246, 0.32)';
+        : tombstone.referencedRecently
+          ? isDaylight
+            ? 'rgba(76, 29, 149, 0.45)'
+            : 'rgba(139, 92, 246, 0.45)'
+          : isDaylight
+            ? 'rgba(45, 35, 70, 0.28)'
+            : 'rgba(255, 255, 255, 0.12)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.roundRect(-pillW / 2, 6, pillW, 18, 5);
+      ctx.roundRect(-pillW / 2, 4, pillW, pillH, 5);
       ctx.fill();
       ctx.stroke();
 
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '600 10px "JetBrains Mono", monospace';
       ctx.fillStyle = isDaylight
         ? isSelected
           ? '#FFFFFF'
           : '#110D1B'
         : isSelected
-          ? '#090710'
-          : '#EDE9F5';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(label, 0, 15.5);
+          ? '#06050A'
+          : '#F1EFF7';
+      ctx.fillText(label, 0, showDetailRow ? 12 : 13);
 
-      // LOC badge indicator on obelisks & mausoleums
+      if (showDetailRow) {
+        ctx.font = '500 8.5px "JetBrains Mono", monospace';
+        ctx.fillStyle = isDaylight
+          ? isSelected
+            ? 'rgba(255,255,255,0.82)'
+            : '#4B4261'
+          : isSelected
+            ? 'rgba(6,5,10,0.82)'
+            : '#9C97AD';
+        ctx.fillText(metaText, 0, 23.5);
+      }
+
+      // Top class badge on obelisks & mausoleums
       if (monumentKind !== 'tombstone') {
-        const badgeText = `${tombstone.linesDeleted} LOC`;
-        ctx.font = '600 9px "JetBrains Mono", monospace';
+        const badgeText =
+          monumentKind === 'mausoleum'
+            ? `MAUSOLEUM · -${tombstone.linesDeleted}L`
+            : `OBELISK · -${tombstone.linesDeleted}L`;
+        ctx.font = '600 8.5px "JetBrains Mono", monospace';
         const bw = ctx.measureText(badgeText).width + 10;
         ctx.fillStyle =
           monumentKind === 'mausoleum'
             ? isDaylight
-              ? '#9F1239'
-              : 'rgba(244, 63, 94, 0.85)'
+              ? '#881337'
+              : 'rgba(244, 63, 94, 0.88)'
             : isDaylight
-              ? '#5B21B6'
+              ? '#4C1D95'
               : 'rgba(139, 92, 246, 0.88)';
         ctx.beginPath();
         ctx.roundRect(-bw / 2, -h - (monumentKind === 'mausoleum' ? 32 : 24), bw, 15, 4);
@@ -866,6 +983,7 @@ export function GraveyardCanvas({
               m,
               nextRise,
               timeSec,
+              cam.zoom,
               isSelected,
               isHovered,
               isHighlighted,
@@ -940,26 +1058,39 @@ export function GraveyardCanvas({
             ctx.fillRect(0, 0, width, height);
           }
 
-          // 7. Crisp Minimap (bottom-right)
+          // 7. Crisp Interactive Minimap (bottom-right)
           if (width > 540 && height > 380 && layout.districts.length > 0) {
-            const mmW = 156;
-            const mmH = 104;
-            const mmX = width - mmW - 18;
-            const mmY = height - mmH - 18;
+            const mmW = 164;
+            const mmH = 112;
+            const mmX = width - mmW - 16;
+            const mmY = height - mmH - 16;
+            const padTop = 18;
 
             ctx.save();
-            ctx.fillStyle = daylight ? 'rgba(255, 255, 255, 0.92)' : 'rgba(15, 12, 26, 0.86)';
-            ctx.strokeStyle = daylight ? 'rgba(45, 35, 70, 0.35)' : 'rgba(139, 92, 246, 0.35)';
-            ctx.lineWidth = 1.2;
+            ctx.fillStyle = daylight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(11, 10, 16, 0.9)';
+            ctx.strokeStyle = daylight ? 'rgba(45, 35, 70, 0.28)' : 'rgba(255, 255, 255, 0.12)';
+            ctx.lineWidth = 1;
             ctx.beginPath();
             ctx.roundRect(mmX, mmY, mmW, mmH, 10);
             ctx.fill();
             ctx.stroke();
 
+            // Minimap caption
+            ctx.fillStyle = daylight ? '#4B4261' : '#9C97AD';
+            ctx.font = '600 8.5px "JetBrains Mono", monospace';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(
+              `MAP · ${layout.districts.length} WARDS · ${visibleIds.size} GRAVES`,
+              mmX + 8,
+              mmY + 10,
+            );
+
             const { bounds } = layout;
-            const scale = Math.min((mmW - 16) / bounds.width, (mmH - 16) / bounds.height);
+            const scale = Math.min((mmW - 16) / bounds.width, (mmH - padTop - 10) / bounds.height);
             const offsetX = mmX + (mmW - bounds.width * scale) / 2 - bounds.minX * scale;
-            const offsetY = mmY + (mmH - bounds.height * scale) / 2 - bounds.minY * scale;
+            const offsetY =
+              mmY + padTop + (mmH - padTop - bounds.height * scale) / 2 - bounds.minY * scale;
 
             for (const d of layout.districts) {
               ctx.fillStyle =
@@ -996,12 +1127,12 @@ export function GraveyardCanvas({
             const vpH = height / cam.zoom;
 
             ctx.strokeStyle = daylight ? '#0F766E' : '#2DD4BF';
-            ctx.lineWidth = 1.4;
+            ctx.lineWidth = 1.3;
             ctx.strokeRect(
               Math.max(mmX + 2, offsetX + vpLeft * scale),
-              Math.max(mmY + 2, offsetY + vpTop * scale),
+              Math.max(mmY + padTop, offsetY + vpTop * scale),
               Math.min(mmW - 4, vpW * scale),
-              Math.min(mmH - 4, vpH * scale),
+              Math.min(mmH - padTop - 3, vpH * scale),
             );
             ctx.restore();
           }
@@ -1038,9 +1169,9 @@ export function GraveyardCanvas({
 
       {/* Floating Zoom & Navigation Controls */}
       <div
-        className="absolute bottom-5 left-5 flex items-center gap-1.5 rounded-xl border px-2 py-1.5 backdrop-blur-md shadow-lg"
+        className="absolute bottom-4 left-4 flex items-center gap-1 rounded-lg border px-2 py-1 backdrop-blur-md shadow-lg"
         style={{
-          backgroundColor: daylight ? 'rgba(255,255,255,0.92)' : 'rgba(19,16,30,0.88)',
+          backgroundColor: daylight ? 'rgba(255,255,255,0.92)' : 'rgba(11,10,16,0.9)',
           borderColor: 'var(--border-stone)',
         }}
       >
@@ -1048,56 +1179,73 @@ export function GraveyardCanvas({
           type="button"
           onClick={() => adjustZoom(1.22)}
           title="Zoom in"
-          className="p-1.5 rounded-lg hover:bg-violet-500/20 transition-colors cursor-pointer"
+          className="p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
         </button>
-        <span className="font-mono text-xs px-1.5 min-w-[44px] text-center opacity-80">
+        <span className="font-mono text-[11px] px-1.5 min-w-[42px] text-center opacity-80">
           {zoomDisplay}%
         </span>
         <button
           type="button"
           onClick={() => adjustZoom(0.82)}
           title="Zoom out"
-          className="p-1.5 rounded-lg hover:bg-violet-500/20 transition-colors cursor-pointer"
+          className="p-1 rounded-md hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
-          <Minus className="w-4 h-4" />
+          <Minus className="w-3.5 h-3.5" />
         </button>
-        <div className="w-px h-4 mx-0.5 bg-violet-500/25" />
+        <div className="w-px h-3.5 mx-0.5" style={{ backgroundColor: 'var(--border-subtle)' }} />
         <button
           type="button"
           onClick={() => fitToGraveyard(true)}
           title="Fit entire graveyard"
-          className="flex items-center gap-1.5 px-2 py-1 rounded-lg text-xs font-medium hover:bg-violet-500/20 transition-colors cursor-pointer"
+          className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-medium hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
-          <Maximize2 className="w-3.5 h-3.5" />
-          <span className="hidden sm:inline">Fit Crypt</span>
+          <Maximize2 className="w-3 h-3" />
+          <span className="hidden sm:inline">Fit</span>
         </button>
       </div>
 
-      {/* Subtle hint pill */}
+      {/* Descriptive Visual Encoding HUD Strip */}
       <div
-        className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 hidden md:flex items-center gap-2 rounded-full border px-3.5 py-1 text-[11px] backdrop-blur-md"
+        className="pointer-events-none absolute top-3.5 left-1/2 -translate-x-1/2 hidden lg:flex items-center gap-3 rounded-lg border px-3.5 py-1.5 text-[11px] font-mono backdrop-blur-md whitespace-nowrap"
         style={{
-          backgroundColor: daylight ? 'rgba(255,255,255,0.9)' : 'rgba(11,10,16,0.82)',
-          borderColor: 'var(--border-subtle)',
+          backgroundColor: daylight ? 'rgba(255,255,255,0.92)' : 'rgba(11,10,16,0.86)',
+          borderColor: 'var(--border-stone)',
           color: 'var(--text-secondary)',
         }}
       >
-        <span>Drag to pan • Scroll to zoom • Click any monument for Autopsy &amp; Resurrection</span>
+        <span>Tombstone &lt;200L</span>
+        <span style={{ color: 'var(--text-muted)' }}>·</span>
+        <span>Obelisk 200+</span>
+        <span style={{ color: 'var(--text-muted)' }}>·</span>
+        <span>Mausoleum 450+/Dir</span>
+        <span className="w-px h-3" style={{ backgroundColor: 'var(--border-stone)' }} />
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-violet-400" />
+          Referenced
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+          High Churn
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-teal-400" />
+          Moss = Age
+        </span>
       </div>
 
-      {/* Hover Tooltip */}
+      {/* Hover Archaeological Card */}
       {hoveredMonument && (
         <div
-          className="pointer-events-none absolute z-30 w-72 rounded-xl border p-3 shadow-2xl backdrop-blur-md transition-opacity"
+          className="pointer-events-none absolute z-30 w-80 rounded-xl border p-3.5 shadow-2xl backdrop-blur-md transition-opacity"
           style={{
             left: Math.min(
-              (containerRef.current?.clientWidth ?? 900) - 304,
+              (containerRef.current?.clientWidth ?? 900) - 336,
               Math.max(12, hoveredMonument.screenX + 18),
             ),
             top: Math.min(
-              Math.max(12, (containerRef.current?.clientHeight ?? 600) - 168),
+              Math.max(12, (containerRef.current?.clientHeight ?? 600) - 188),
               Math.max(12, hoveredMonument.screenY - 24),
             ),
             backgroundColor: daylight ? 'rgba(255,255,255,0.97)' : 'rgba(11, 10, 16, 0.96)',
@@ -1108,21 +1256,27 @@ export function GraveyardCanvas({
             <span className="font-mono text-xs font-semibold truncate text-violet-400">
               {hoveredMonument.monument.tombstone.symbolName}
             </span>
-            <span className="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300">
-              {hoveredMonument.monument.monumentKind}
+            <span className="text-[10px] font-mono uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 shrink-0">
+              {hoveredMonument.monument.monumentKind} · {hoveredMonument.monument.tombstone.symbolKind}
             </span>
           </div>
-          <p className="text-[11px] font-mono truncate opacity-70 mb-1.5">
-            {hoveredMonument.monument.tombstone.filePath}
+          <p className="text-[11px] font-mono truncate mb-2" style={{ color: 'var(--text-muted)' }}>
+            {hoveredMonument.monument.tombstone.filePath} · {hoveredMonument.monument.tombstone.commitSha.slice(0, 7)}
           </p>
-          <p className="text-xs line-clamp-2 mb-2" style={{ color: 'var(--text-secondary)' }}>
+          <p className="text-xs line-clamp-2 mb-2.5 leading-snug" style={{ color: 'var(--text-primary)' }}>
             “{hoveredMonument.monument.tombstone.causeOfDeath}”
           </p>
-          <div className="flex items-center justify-between text-[11px] font-mono pt-1.5 border-t border-white/[0.06]">
+          <div
+            className="flex items-center justify-between text-[11px] font-mono pt-2 border-t"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
             <span className="text-rose-400 font-medium">
               -{hoveredMonument.monument.tombstone.linesDeleted} LOC
             </span>
-            <span className="opacity-75">
+            <span className="truncate max-w-[110px]" style={{ color: 'var(--text-secondary)' }}>
+              {hoveredMonument.monument.tombstone.author}
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>
               {hoveredMonument.monument.tombstone.deletedAt.slice(0, 10)}
             </span>
             <span className="text-teal-400">Inspect →</span>
