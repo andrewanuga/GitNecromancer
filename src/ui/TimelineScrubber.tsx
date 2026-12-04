@@ -75,7 +75,7 @@ export function TimelineScrubber({
   return (
     <footer
       aria-label="Chronicle burial timeline"
-      className="relative z-20 h-16 shrink-0 border-t px-4 sm:px-6 flex items-center justify-between gap-4"
+      className="relative z-20 h-12 shrink-0 border-t px-4 sm:px-6 flex items-center justify-between gap-4"
       style={{
         backgroundColor: 'var(--bg-panel)',
         borderColor: 'var(--border-stone)',
@@ -183,7 +183,7 @@ export function TimelineScrubber({
 
         <div className="relative flex-1 flex flex-col justify-center">
           <div
-            className="h-4 flex items-end gap-0.5 px-1 mb-1 pointer-events-none"
+            className="h-3 flex items-end gap-0.5 px-1 mb-0.5 pointer-events-none"
             aria-hidden="true"
           >
             {bins.map((ratio, idx) => {

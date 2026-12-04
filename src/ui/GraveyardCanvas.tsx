@@ -127,9 +127,9 @@ export function GraveyardCanvas({
       const { bounds } = layout;
       const centerX = (bounds.minX + bounds.maxX) / 2;
       const centerY = (bounds.minY + bounds.maxY) / 2;
-      const scaleX = (rect.width - 64) / Math.max(400, bounds.width);
-      const scaleY = (rect.height - 96) / Math.max(300, bounds.height);
-      const nextZoom = Math.max(0.16, Math.min(1.25, Math.min(scaleX, scaleY)));
+      const scaleX = (rect.width - 32) / Math.max(400, bounds.width);
+      const scaleY = (rect.height - 48) / Math.max(300, bounds.height);
+      const nextZoom = Math.max(0.16, Math.min(1.5, Math.min(scaleX, scaleY)));
 
       const cam = cameraRef.current;
       cam.targetX = centerX;
@@ -155,17 +155,17 @@ export function GraveyardCanvas({
 
     // Seed ambient fireflies across world bounds
     const { bounds } = layout;
-    const count = 48;
+    const count = 72;
     const flies: Firefly[] = [];
     for (let i = 0; i < count; i++) {
       const t = i / count;
       flies.push({
         x: bounds.minX + ((i * 197.3) % Math.max(400, bounds.width)),
         y: bounds.minY + ((i * 131.7) % Math.max(300, bounds.height)),
-        vx: (Math.sin(i * 1.7) * 0.18),
-        vy: -0.14 - (i % 5) * 0.04,
+        vx: (Math.sin(i * 1.7) * 0.22),
+        vy: -0.18 - (i % 5) * 0.05,
         phase: t * Math.PI * 2,
-        size: 1.4 + (i % 3) * 0.7,
+        size: 1.8 + (i % 3) * 0.9,
         color: i % 4 === 0 ? '#2DD4BF' : i % 3 === 0 ? '#D4AF37' : '#A78BFA',
       });
     }

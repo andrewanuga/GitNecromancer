@@ -44,7 +44,7 @@ export function GitNecromancerStudio() {
   const [highlightedCommitSha, setHighlightedCommitSha] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [monumentFilter, setMonumentFilter] = useState<MonumentFilter>('all');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(true);
 
   // Accessibility & Soundscape
   const [daylight, setDaylight] = useState(false);
@@ -86,6 +86,13 @@ export function GitNecromancerStudio() {
 
   const [timelineCutoffMs, setTimelineCutoffMs] = useState<number>(maxMs);
   const [isTimelinePlaying, setIsTimelinePlaying] = useState(false);
+
+  // Cinematic chapter-by-chapter Halloween storytelling
+  const [cinematic, setCinematic] = useState(false);
+  const [playbackSpeed, setPlaybackSpeed] = useState<1 | 2>(1);
+  const [chapterIndex, setChapterIndex] = useState<number | null>(null);
+  const [storyFocusIds, setStoryFocusIds] = useState<Set<string> | null>(null);
+  const chapterTimerRef = useRef<number | null>(null);
 
   // Reset timeline when switching repositories
   useEffect(() => {
@@ -196,23 +203,76 @@ export function GitNecromancerStudio() {
     return () => window.removeEventListener('pointerdown', onPointerDown);
   }, [openDropdown]);
 
-  // Timeline playback loop
+  // Chapter-aware cinematic playback loop
+  // Splits tombstones into district-based chapters; each chapter lingers for 2.8s (1x) or 1.6s (2x),
+  // flies the camera to that district, spotlights its monuments, then advances the timeline cutoff.
   useEffect(() => {
-    if (!isTimelinePlaying) return;
-    const span = maxMs - minMs;
-    const stepMs = Math.max(86_400_000, span / 110);
-    const id = window.setInterval(() => {
-      setTimelineCutoffMs((prev) => {
-        const next = prev + stepMs;
-        if (next >= maxMs) {
-          setIsTimelinePlaying(false);
-          return maxMs;
-        }
-        return next;
+    if (!isTimelinePlaying || !layout || !snapshot) return;
+
+    // Build chapters: group tombstones by district, sorted by earliest deletion
+    const districtMap = new Map<string, { ms: number; ids: string[]; cx: number; cy: number; zoom: number }>();
+    for (const d of layout.districts) {
+      const tombsHere = layout.monuments
+        .filter((m) => m.tombstone.directory === d.directory)
+        .sort((a, b) => Date.parse(a.tombstone.deletedAt) - Date.parse(b.tombstone.deletedAt));
+      if (tombsHere.length === 0) continue;
+      const earliestMs = Math.min(...tombsHere.map((m) => Date.parse(m.tombstone.deletedAt)).filter(Number.isFinite));
+      districtMap.set(d.directory, {
+        ms: Number.isFinite(earliestMs) ? earliestMs : minMs,
+        ids: tombsHere.map((m) => m.tombstone.id),
+        cx: d.x + d.width / 2,
+        cy: d.y + d.height / 2,
+        zoom: Math.max(0.55, Math.min(1.4, 420 / Math.max(d.width, d.height))),
       });
-    }, 65);
-    return () => window.clearInterval(id);
-  }, [isTimelinePlaying, minMs, maxMs]);
+    }
+    const chapters = Array.from(districtMap.values()).sort((a, b) => a.ms - b.ms);
+    if (chapters.length === 0) {
+      setIsTimelinePlaying(false);
+      return;
+    }
+
+    const msPerChapter = playbackSpeed === 2 ? 1600 : 2800;
+    let idx = chapterIndex ?? 0;
+
+    const advance = () => {
+      if (idx >= chapters.length) {
+        // Finished all chapters — show everything and exit cinematic
+        setTimelineCutoffMs(maxMs);
+        setChapterIndex(null);
+        setStoryFocusIds(null);
+        setCinematic(false);
+        setIsTimelinePlaying(false);
+        return;
+      }
+      const ch = chapters[idx];
+      setChapterIndex(idx);
+      setCinematic(true);
+      setStoryFocusIds(new Set(ch.ids));
+      setTimelineCutoffMs(ch.ms + 7 * 86_400_000); // reveal up through this chapter
+      cameraNonceRef.current += 1;
+      setCameraTarget({ x: ch.cx, y: ch.cy, zoom: ch.zoom, nonce: cameraNonceRef.current });
+      idx += 1;
+      chapterTimerRef.current = window.setTimeout(advance, msPerChapter);
+    };
+
+    advance();
+    return () => {
+      if (chapterTimerRef.current !== null) window.clearTimeout(chapterTimerRef.current);
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTimelinePlaying]);
+
+  // Cleanup chapter state when timeline is paused/reset
+  useEffect(() => {
+    if (!isTimelinePlaying) {
+      if (chapterTimerRef.current !== null) {
+        window.clearTimeout(chapterTimerRef.current);
+        chapterTimerRef.current = null;
+      }
+      setCinematic(false);
+      setStoryFocusIds(null);
+    }
+  }, [isTimelinePlaying]);
 
   // Compute deterministic zero-overlap graveyard layout
   const layout = useMemo(
@@ -294,12 +354,54 @@ export function GitNecromancerStudio() {
     if (isTimelinePlaying) {
       setIsTimelinePlaying(false);
     } else {
-      if (timelineCutoffMs >= maxMs - 86_400_000) {
-        setTimelineCutoffMs(minMs);
-      }
+      // Always restart from the very beginning for a full cinematic story replay
+      setTimelineCutoffMs(minMs);
+      setChapterIndex(null);
+      setStoryFocusIds(null);
+      setCinematic(true);
       setIsTimelinePlaying(true);
     }
   };
+
+  // Build the chapters array from layout (used by prev/next chapter handlers)
+  const buildChapters = useCallback(() => {
+    if (!layout) return [];
+    const districtMap = new Map<string, { ms: number; ids: string[]; cx: number; cy: number; zoom: number }>();
+    for (const d of layout.districts) {
+      const tombsHere = layout.monuments.filter((m) => m.tombstone.directory === d.directory);
+      if (tombsHere.length === 0) continue;
+      const times = tombsHere.map((m) => Date.parse(m.tombstone.deletedAt)).filter(Number.isFinite);
+      const earliestMs = times.length > 0 ? Math.min(...times) : minMs;
+      districtMap.set(d.directory, {
+        ms: earliestMs,
+        ids: tombsHere.map((m) => m.tombstone.id),
+        cx: d.x + d.width / 2,
+        cy: d.y + d.height / 2,
+        zoom: Math.max(0.55, Math.min(1.4, 420 / Math.max(d.width, d.height))),
+      });
+    }
+    return Array.from(districtMap.values()).sort((a, b) => a.ms - b.ms);
+  }, [layout, minMs]);
+
+  const jumpToChapter = useCallback((idx: number) => {
+    const chapters = buildChapters();
+    const ch = chapters[Math.max(0, Math.min(idx, chapters.length - 1))];
+    if (!ch) return;
+    setChapterIndex(idx);
+    setStoryFocusIds(new Set(ch.ids));
+    setTimelineCutoffMs(ch.ms + 7 * 86_400_000);
+    cameraNonceRef.current += 1;
+    setCameraTarget({ x: ch.cx, y: ch.cy, zoom: ch.zoom, nonce: cameraNonceRef.current });
+  }, [buildChapters]);
+
+  const handlePrevChapter = useCallback(() => {
+    jumpToChapter(Math.max(0, (chapterIndex ?? 0) - 1));
+  }, [jumpToChapter, chapterIndex]);
+
+  const handleNextChapter = useCallback(() => {
+    const chapters = buildChapters();
+    jumpToChapter(Math.min(chapters.length - 1, (chapterIndex ?? 0) + 1));
+  }, [jumpToChapter, buildChapters, chapterIndex]);
 
   const handleToggleSound = () => {
     if (!soundscapeRef.current) return;
@@ -856,6 +958,8 @@ export function GitNecromancerStudio() {
                 timelineCutoffMs={timelineCutoffMs}
                 daylight={daylight}
                 cameraTarget={cameraTarget}
+                cinematic={cinematic}
+                storyFocusIds={storyFocusIds}
                 onSelectTombstone={setSelectedTombstone}
               />
             </div>
@@ -876,14 +980,26 @@ export function GitNecromancerStudio() {
             maxMs={maxMs}
             cutoffMs={timelineCutoffMs}
             isPlaying={isTimelinePlaying}
+            playbackSpeed={playbackSpeed}
+            chapterIndex={chapterIndex}
+            totalChapters={buildChapters().length}
             visibleCount={visibleIds.size}
             onChangeCutoff={(ms) => {
               setIsTimelinePlaying(false);
+              setCinematic(false);
+              setChapterIndex(null);
+              setStoryFocusIds(null);
               setTimelineCutoffMs(ms);
             }}
             onTogglePlay={handleTogglePlay}
+            onPrevChapter={handlePrevChapter}
+            onNextChapter={handleNextChapter}
+            onToggleSpeed={() => setPlaybackSpeed((s) => (s === 1 ? 2 : 1))}
             onReset={() => {
               setIsTimelinePlaying(false);
+              setCinematic(false);
+              setChapterIndex(null);
+              setStoryFocusIds(null);
               setTimelineCutoffMs(maxMs);
             }}
           />
