@@ -1,5 +1,102 @@
 import type { SymbolKind, Tombstone } from './types';
 
+// ─── Shared diff-parsing utilities (used by localGitMiner, /api/mine, and gitMiner) ──────────
+
+/**
+ * Parses a raw `git show --unified=0` or `git log -p --unified=0` output into
+ * an array of `DiffFileInput` objects ready for `analyzeCommitDiff`.
+ * Extracted here so the identical implementation is not duplicated across
+ * `localGitMiner.ts`, `mcp-server/index.ts`, and `src/app/api/mine/route.ts`.
+ */
+export function parseUnifiedGitDiff(rawDiff: string): DiffFileInput[] {
+  const files: DiffFileInput[] = [];
+  const chunks = rawDiff.split(/^diff --git /m).slice(1);
+
+  for (const chunk of chunks) {
+    const lines = chunk.split(/\r?\n/);
+    const header = lines[0] ?? '';
+    const pathMatch = header.match(/^a\/(.+?)\s+b\/(.+)$/);
+    if (!pathMatch) continue;
+
+    const oldPath = pathMatch[1];
+    const newPath = pathMatch[2];
+
+    let status: DiffFileInput['status'] = 'modified';
+    if (chunk.includes('\ndeleted file mode ') || chunk.includes('\n+++ /dev/null')) {
+      status = 'removed';
+    } else if (chunk.includes('\nnew file mode ') || chunk.includes('\n--- /dev/null')) {
+      status = 'added';
+    } else if (chunk.includes('\nrename from ')) {
+      status = 'renamed';
+    }
+
+    const hunkIdx = chunk.indexOf('\n@@ ');
+    const patch = hunkIdx >= 0 ? chunk.slice(hunkIdx + 1) : '';
+    let deletions = 0;
+    let additions = 0;
+    for (const line of patch.split(/\r?\n/)) {
+      if (line.startsWith('-') && !line.startsWith('---')) deletions++;
+      else if (line.startsWith('+') && !line.startsWith('+++')) additions++;
+    }
+
+    files.push({
+      filename: status === 'removed' ? oldPath : newPath,
+      previousFilename: oldPath !== newPath ? oldPath : undefined,
+      status,
+      deletions,
+      additions,
+      patch,
+    });
+  }
+
+  return files;
+}
+
+/**
+ * Tags the highest-LOC tombstone per deleted directory as `isDeletedDirectory = true`
+ * so the layout engine renders it as a Mausoleum regardless of individual LOC.
+ * Called after `analyzeCommitDiff` whenever 3+ files sharing a directory prefix are removed
+ * in the same commit.
+ */
+export function tagDeletedDirectoryLeaders(
+  files: DiffFileInput[],
+  extracted: Tombstone[],
+): void {
+  const removedPaths = files.filter((f) => f.status === 'removed').map((f) => f.filename);
+  if (removedPaths.length < 3) return;
+
+  const dirCounts = new Map<string, number>();
+  for (const p of removedPaths) {
+    const parts = p.split('/');
+    if (parts.length >= 2) {
+      const dir = parts.slice(0, -1).join('/');
+      dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1);
+    }
+  }
+
+  const deletedDirPrefixes: string[] = [];
+  for (const [dir, count] of dirCounts) {
+    if (count >= 3) deletedDirPrefixes.push(dir);
+  }
+  if (deletedDirPrefixes.length === 0) return;
+
+  const dirLeader = new Map<string, Tombstone>();
+  for (const t of extracted) {
+    const tDir = t.filePath.split('/').slice(0, -1).join('/');
+    for (const prefix of deletedDirPrefixes) {
+      if (tDir === prefix || tDir.startsWith(prefix + '/')) {
+        const existing = dirLeader.get(prefix);
+        if (!existing || t.linesDeleted > existing.linesDeleted) {
+          dirLeader.set(prefix, t);
+        }
+      }
+    }
+  }
+  for (const leader of dirLeader.values()) {
+    (leader as Tombstone & { isDeletedDirectory: boolean }).isDeletedDirectory = true;
+  }
+}
+
 export interface DiffFileInput {
   filename: string;
   previousFilename?: string;

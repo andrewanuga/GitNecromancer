@@ -206,7 +206,32 @@ function modernizeCodeLive(
     notes.push('Hardened catch clauses with strict `unknown` error typing while preserving all error handling.');
   }
 
-  // 5. Ensure top-level symbol is exported for reuse at HEAD
+  // 5. Annotate implicit `any` parameters (functions whose parameters have no type annotation)
+  //    Replaces bare `(paramName)` and `(paramName, paramName2)` signatures with `(paramName: unknown)`
+  //    so the caller gets a compile-time reminder to narrow the type.
+  const implicitAnyParamRegex = /\(([A-Za-z_$][A-Za-z0-9_$,\s]*)\)\s*\{/g;
+  let hadImplicitAny = false;
+  code = code.replace(implicitAnyParamRegex, (_match: string, params: string) => {
+    // Skip if any param already carries a type annotation or is empty
+    if (!params.trim() || params.includes(':') || params.includes('=')) return _match;
+    const annotated = params
+      .split(',')
+      .map((p: string) => {
+        const name = p.trim();
+        if (!name) return p;
+        return `${name}: unknown`;
+      })
+      .join(', ');
+    hadImplicitAny = true;
+    return `(${annotated}) {`;
+  });
+  if (hadImplicitAny) {
+    notes.push(
+      'Annotated implicit `any` parameters with `unknown` per safe-resurrection-rules.md — narrow each type to its concrete shape at the call site.',
+    );
+  }
+
+  // 6. Ensure top-level symbol is exported for reuse at HEAD
   const exportRegex = new RegExp(`^\\s*export\\b`, 'm');
   if (!exportRegex.test(code)) {
     code = code.replace(

@@ -4,19 +4,44 @@
   "description": "Interactive Codebase Graveyard & Kiro MCP Dead-Code Resurrection Studio — Kiroween 2026 Costume Contest",
   "type": "module",
   "license": "MIT",
+  "author": "andrewanuga",
+  "keywords": [
+    "mcp",
+    "kiro",
+    "git",
+    "dead-code",
+    "graveyard",
+    "resurrection",
+    "halloween",
+    "developer-tools",
+    "typescript",
+    "ast"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "repository": {
     "type": "git",
-    "url": "https://github.com/andrewanuga/GitNecromancer.git"
+    "url": "git+https://github.com/andrewanuga/GitNecromancer.git"
   },
   "homepage": "https://github.com/andrewanuga/GitNecromancer#readme",
-  "bin": {
-    "git-necromancer-mcp": "./dist-mcp/index.js"
+  "bugs": {
+    "url": "https://github.com/andrewanuga/GitNecromancer/issues"
   },
+  "bin": {
+    "git-necromancer-mcp": "dist-mcp/index.js"
+  },
+  "files": [
+    "dist-mcp/",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build && npm run build:mcp",
     "build:web": "next build",
-    "build:mcp": "tsc -p tsconfig.mcp.json && esbuild mcp-server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-mcp/index.js",
+    "build:mcp": "node -e \"require('fs').rmSync('dist-mcp',{recursive:true,force:true})\" && esbuild mcp-server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-mcp/index.js && node -e \"const fs=require('fs');const f='dist-mcp/index.js';const c=fs.readFileSync(f,'utf8');if(!c.startsWith('#!/usr/bin/env node'))fs.writeFileSync(f,'#!/usr/bin/env node\\n'+c);\"",
+    "prepublishOnly": "npm run build:mcp",
     "start": "next start",
     "lint": "tsc --noEmit",
     "mcp": "tsx mcp-server/index.ts",
@@ -27,11 +52,6 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
-    "framer-motion": "^14.14.0",
-    "lucide-react": "^0.511.0",
-    "next": "^15.3.2",
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
     "zod": "^3.25.0"
   },
   "devDependencies": {
@@ -41,7 +61,12 @@
     "@types/react-dom": "^19.1.5",
     "esbuild": "^0.28.2",
     "fast-check": "^4.1.1",
+    "framer-motion": "^14.14.0",
+    "lucide-react": "^0.511.0",
+    "next": "^15.3.2",
     "postcss": "^8.5.3",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tailwindcss": "^4.1.7",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",

@@ -7,7 +7,7 @@ interface Token {
   value: string;
 }
 
-const KEYWORDS = new Set([
+const KEYWORDS = new Set([ 
   'async',
   'await',
   'break',
@@ -30,7 +30,7 @@ const KEYWORDS = new Set([
   'import',
   'in',
   'instanceof',
-  'interface',
+  'interface', 
   'let',
   'new',
   'null',
@@ -89,7 +89,7 @@ function tokenizeLine(line: string): Token[] {
       tokens.push({ type: 'plain', value: line.slice(lastIndex, match.index) });
     }
     const text = match[0];
-    if (text.startsWith('//') || text.startsWith('/*')) {
+    if (text.startsWith('//' ) || text.startsWith('/*')) {
       tokens.push({ type: 'comment', value: text });
     } else if (text.startsWith("'") || text.startsWith('"') || text.startsWith('`')) {
       tokens.push({ type: 'string', value: text });

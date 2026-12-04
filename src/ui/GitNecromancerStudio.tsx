@@ -960,7 +960,10 @@ export function GitNecromancerStudio() {
                 cameraTarget={cameraTarget}
                 cinematic={cinematic}
                 storyFocusIds={storyFocusIds}
-                onSelectTombstone={setSelectedTombstone}
+                onSelectTombstone={(t) => {
+                  setSelectedTombstone(t);
+                  soundscapeRef.current?.playDeathKnell();
+                }}
               />
             </div>
 
@@ -970,6 +973,7 @@ export function GitNecromancerStudio() {
               repoFullName={snapshot.repoFullName}
               daylight={daylight}
               onClose={() => setSelectedTombstone(null)}
+              onResurrectionComplete={() => soundscapeRef.current?.playResurrectionChime()}
             />
           </main>
 

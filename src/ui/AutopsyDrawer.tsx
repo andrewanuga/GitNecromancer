@@ -24,6 +24,7 @@ interface AutopsyDrawerProps {
   repoFullName: string;
   daylight: boolean;
   onClose: () => void;
+  onResurrectionComplete?: () => void;
 }
 
 export function AutopsyDrawer({
@@ -31,6 +32,7 @@ export function AutopsyDrawer({
   repoFullName,
   daylight,
   onClose,
+  onResurrectionComplete,
 }: AutopsyDrawerProps) {
   const [activeTab, setActiveTab] = useState<'autopsy' | 'resurrect'>('autopsy');
   const [diffMode, setDiffMode] = useState<'side-by-side' | 'unified'>('side-by-side');
@@ -77,6 +79,7 @@ export function AutopsyDrawer({
       const output = resurrectTombstone(tombstone);
       setResurrection(output);
       setRitualStage('complete');
+      onResurrectionComplete?.();
     }, delay);
   };
 

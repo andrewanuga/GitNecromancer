@@ -8,7 +8,13 @@ import { promisify } from 'node:util';
 import { NextResponse } from 'next/server';
 
 dns.setDefaultResultOrder('ipv4first');
-import { analyzeCommitDiff, type CommitDiffInput, type DiffFileInput } from '@/core/astAutopsy';
+import {
+  analyzeCommitDiff,
+  type CommitDiffInput,
+  type DiffFileInput,
+  parseUnifiedGitDiff,
+  tagDeletedDirectoryLeaders,
+} from '@/core/astAutopsy';
 import {
   computeCursedAnalytics,
   MAX_COMMIT_SCAN_DEPTH,
@@ -25,90 +31,44 @@ const SAFE_SEGMENT_RE = /^[A-Za-z0-9_.-]{1,100}$/;
 const MAX_TOMBSTONES_PER_SNAPSHOT = 500;
 const COMMIT_SENTINEL = '___GN_COMMIT___';
 
+// ─── Per-IP token-bucket rate limiter ─────────────────────────────────────────────────────────
+// Allows 5 mine requests per IP per 60-second window; rejects the 6th with 429.
+// Uses a simple in-process Map — resets on cold start, acceptable for a Vercel deployment.
+interface RateLimitBucket {
+  tokens: number;
+  lastRefillMs: number;
+}
+const rateLimitStore = new Map<string, RateLimitBucket>();
+const RATE_LIMIT_CAPACITY = 5;
+const RATE_LIMIT_REFILL_MS = 60_000;
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  let bucket = rateLimitStore.get(ip);
+  if (!bucket) {
+    bucket = { tokens: RATE_LIMIT_CAPACITY, lastRefillMs: now };
+    rateLimitStore.set(ip, bucket);
+  }
+  const elapsed = now - bucket.lastRefillMs;
+  const refilled = Math.floor((elapsed / RATE_LIMIT_REFILL_MS) * RATE_LIMIT_CAPACITY);
+  if (refilled > 0) {
+    bucket.tokens = Math.min(RATE_LIMIT_CAPACITY, bucket.tokens + refilled);
+    bucket.lastRefillMs = now;
+  }
+  if (bucket.tokens < 1) return false;
+  bucket.tokens -= 1;
+  return true;
+}
+
+// ─── Concurrent-clone guard ────────────────────────────────────────────────────────────────────
+// Cap simultaneous server-side `git clone` calls at 3 to protect server resources.
+let activeClones = 0;
+const MAX_CONCURRENT_CLONES = 3;
+
 interface MineRequestBody {
   repoInput?: string;
   token?: string;
   maxCommits?: number;
-}
-
-function parseUnifiedGitDiff(rawDiff: string): DiffFileInput[] {
-  const files: DiffFileInput[] = [];
-  const chunks = rawDiff.split(/^diff --git /m).slice(1);
-
-  for (const chunk of chunks) {
-    const lines = chunk.split(/\r?\n/);
-    const header = lines[0] ?? '';
-    const pathMatch = header.match(/^a\/(.+?)\s+b\/(.+)$/);
-    if (!pathMatch) continue;
-
-    const oldPath = pathMatch[1];
-    const newPath = pathMatch[2];
-
-    let status: DiffFileInput['status'] = 'modified';
-    if (chunk.includes('\ndeleted file mode ') || chunk.includes('\n+++ /dev/null')) {
-      status = 'removed';
-    } else if (chunk.includes('\nnew file mode ') || chunk.includes('\n--- /dev/null')) {
-      status = 'added';
-    } else if (chunk.includes('\nrename from ')) {
-      status = 'renamed';
-    }
-
-    const hunkIdx = chunk.indexOf('\n@@ ');
-    const patch = hunkIdx >= 0 ? chunk.slice(hunkIdx + 1) : '';
-    let deletions = 0;
-    let additions = 0;
-    for (const line of patch.split(/\r?\n/)) {
-      if (line.startsWith('-') && !line.startsWith('---')) deletions++;
-      else if (line.startsWith('+') && !line.startsWith('+++')) additions++;
-    }
-
-    files.push({
-      filename: status === 'removed' ? oldPath : newPath,
-      previousFilename: oldPath !== newPath ? oldPath : undefined,
-      status,
-      deletions,
-      additions,
-      patch,
-    });
-  }
-
-  return files;
-}
-
-function tagDeletedDirectoryLeaders(files: DiffFileInput[], extracted: Tombstone[]): void {
-  const removedPaths = files.filter((f) => f.status === 'removed').map((f) => f.filename);
-  if (removedPaths.length < 3) return;
-
-  const dirCounts = new Map<string, number>();
-  for (const p of removedPaths) {
-    const parts = p.split('/');
-    if (parts.length >= 2) {
-      const dir = parts.slice(0, -1).join('/');
-      dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1);
-    }
-  }
-
-  const deletedDirPrefixes: string[] = [];
-  for (const [dir, count] of dirCounts) {
-    if (count >= 3) deletedDirPrefixes.push(dir);
-  }
-  if (deletedDirPrefixes.length === 0) return;
-
-  const dirLeader = new Map<string, Tombstone>();
-  for (const t of extracted) {
-    const tDir = t.filePath.split('/').slice(0, -1).join('/');
-    for (const prefix of deletedDirPrefixes) {
-      if (tDir === prefix || tDir.startsWith(prefix + '/')) {
-        const existing = dirLeader.get(prefix);
-        if (!existing || t.linesDeleted > existing.linesDeleted) {
-          dirLeader.set(prefix, t);
-        }
-      }
-    }
-  }
-  for (const leader of dirLeader.values()) {
-    (leader as Tombstone & { isDeletedDirectory: boolean }).isDeletedDirectory = true;
-  }
 }
 
 /**
@@ -122,6 +82,12 @@ async function mineViaServerGitClone(
   token?: string,
 ): Promise<GraveyardSnapshot> {
   const repoFullName = `${owner}/${repo}`;
+  if (activeClones >= MAX_CONCURRENT_CLONES) {
+    throw new Error(
+      'The server is currently processing too many repository requests. Please try again in a few seconds.',
+    );
+  }
+  activeClones++;
   const tmpRoot = mkdtempSync(join(tmpdir(), `gn-${randomUUID().slice(0, 8)}-`));
   const bareDir = join(tmpRoot, 'repo.git');
 
@@ -292,6 +258,7 @@ async function mineViaServerGitClone(
       analytics,
     };
   } finally {
+    activeClones--;
     try {
       rmSync(tmpRoot, { recursive: true, force: true });
     } catch {
@@ -451,6 +418,18 @@ async function mineViaServerRestApi(
 }
 
 export async function POST(req: Request) {
+  // Per-IP rate limit: 5 requests per 60-second window
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    req.headers.get('x-real-ip') ??
+    'unknown';
+  if (!checkRateLimit(ip)) {
+    return NextResponse.json(
+      { error: 'Too many requests. Please wait a moment before mining another repository.' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  }
+
   try {
     const body = (await req.json()) as MineRequestBody;
     const rawRepo = body.repoInput?.trim() ?? '';

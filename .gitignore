@@ -5,6 +5,7 @@ dist-mcp/
 .DS_Store
 *.log
 .env
+PRD_03_GitNecromancer_CostumeContest.docx
 .env.local
 coverage/
 next-env.d.ts

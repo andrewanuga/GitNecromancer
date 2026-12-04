@@ -11,11 +11,11 @@ import type { GraveyardSnapshot, Tombstone } from '../src/core/types';
 import { getShowcaseCryptById, SHOWCASE_CRYPTS } from '../src/data/crypts/index';
 import { mineLocalGitRepository } from './localGitMiner';
 
-function resolveSnapshot(args: {
+async function resolveSnapshot(args: {
   repoPath?: string;
   cryptId?: string;
   maxCommits?: number;
-}): GraveyardSnapshot {
+}): Promise<GraveyardSnapshot> {
   if (args.cryptId) {
     const crypt = getShowcaseCryptById(args.cryptId);
     if (!crypt) {
@@ -31,7 +31,7 @@ function resolveSnapshot(args: {
 
   // Try current working directory git repo first; fall back to default showcase crypt
   try {
-    const localSnap = mineLocalGitRepository(process.cwd(), args.maxCommits ?? 40);
+    const localSnap = await mineLocalGitRepository(process.cwd(), args.maxCommits ?? 40);
     if (localSnap.tombstones.length > 0) {
       return localSnap;
     }
@@ -102,7 +102,7 @@ export function createGitNecromancerServer(): McpServer {
         .describe('Maximum local git commits to scan (default 40, max 300).'),
     },
     async ({ repoPath, cryptId, query, directory, maxCommits }) => {
-      const snapshot = resolveSnapshot({ repoPath, cryptId, maxCommits });
+      const snapshot = await resolveSnapshot({ repoPath, cryptId, maxCommits });
       let items = snapshot.tombstones;
 
       if (directory) {
@@ -144,6 +144,7 @@ export function createGitNecromancerServer(): McpServer {
           linesDeleted: t.linesDeleted,
           complexityScore: t.complexityScore,
           referencedRecently: t.referencedRecently,
+          referencedIssue: t.referencedIssue,
           causeOfDeath: t.causeOfDeath,
         })),
       };
@@ -172,7 +173,7 @@ export function createGitNecromancerServer(): McpServer {
       cryptId: z.string().optional().describe('Optional showcase crypt ID.'),
     },
     async ({ commit, symbol, repoPath, cryptId }) => {
-      const snapshot = resolveSnapshot({ repoPath, cryptId });
+      const snapshot = await resolveSnapshot({ repoPath, cryptId });
       const tomb = findTombstone(snapshot, symbol, commit) ?? findTombstone(snapshot, symbol);
 
       if (!tomb) {
@@ -234,7 +235,7 @@ export function createGitNecromancerServer(): McpServer {
       cryptId: z.string().optional().describe('Optional showcase crypt ID.'),
     },
     async ({ symbol, commit, targetHeadContext, repoPath, cryptId }) => {
-      const snapshot = resolveSnapshot({ repoPath, cryptId });
+      const snapshot = await resolveSnapshot({ repoPath, cryptId });
       const tomb = findTombstone(snapshot, symbol, commit);
 
       if (!tomb) {
