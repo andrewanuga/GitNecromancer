@@ -951,19 +951,44 @@ export function GraveyardCanvas({
             ctx.fillStyle = '#F7F5F0';
             ctx.fillRect(0, 0, width, height);
           } else {
-            const bgGrad = ctx.createRadialGradient(
-              width * 0.5,
-              height * 0.12,
-              40,
-              width * 0.5,
-              height * 0.5,
-              Math.max(width, height) * 0.85,
-            );
-            bgGrad.addColorStop(0, '#0e0c17');
-            bgGrad.addColorStop(0.55, '#07060c');
-            bgGrad.addColorStop(1, '#040307');
+            // Deep midnight sky
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+            bgGrad.addColorStop(0, '#060412');
+            bgGrad.addColorStop(0.45, '#0a0718');
+            bgGrad.addColorStop(1, '#050310');
             ctx.fillStyle = bgGrad;
             ctx.fillRect(0, 0, width, height);
+            // Moon
+            const moonX = width * 0.78;
+            const moonY = height * 0.13;
+            const moonR = Math.min(width, height) * 0.068;
+            const corona = ctx.createRadialGradient(
+              moonX, moonY, moonR * 0.6, moonX, moonY, moonR * 4.5,
+            );
+            corona.addColorStop(0, 'rgba(230,210,160,0.18)');
+            corona.addColorStop(0.4, 'rgba(200,170,80,0.07)');
+            corona.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = corona;
+            ctx.fillRect(0, 0, width, height);
+            const moonDisc = ctx.createRadialGradient(
+              moonX - moonR * 0.2, moonY - moonR * 0.15, moonR * 0.05,
+              moonX, moonY, moonR,
+            );
+            moonDisc.addColorStop(0, '#FFF8E8');
+            moonDisc.addColorStop(0.6, '#EDD98A');
+            moonDisc.addColorStop(1, '#C8A84B');
+            ctx.fillStyle = moonDisc;
+            ctx.beginPath();
+            ctx.arc(moonX, moonY, moonR, 0, Math.PI * 2);
+            ctx.fill();
+            // Moon craters
+            ctx.fillStyle = 'rgba(140,100,40,0.19)';
+            ctx.beginPath();
+            ctx.ellipse(moonX + moonR * 0.28, moonY - moonR * 0.12, moonR * 0.14, moonR * 0.11, 0.3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(moonX - moonR * 0.18, moonY + moonR * 0.3, moonR * 0.09, moonR * 0.07, -0.4, 0, Math.PI * 2);
+            ctx.fill();
           }
 
           // Subtle cobblestone/grid coordinate backdrop

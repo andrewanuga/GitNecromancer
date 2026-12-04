@@ -1547,7 +1547,7 @@ export function HalloweenSections({
               /dashboard
             </Link>
             <a
-              href="https://github.com/TheclaOrg/Git-Necromancer"
+              href="https://github.com/andrewanuga/GitNecromancer"
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 hover:text-amber-400 transition-colors"
