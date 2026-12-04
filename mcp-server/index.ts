@@ -1,6 +1,8 @@
 #!/usr/bin/env node
+import { lstatSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { dirname, relative, resolve, sep } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
@@ -11,36 +13,92 @@ import type { GraveyardSnapshot, Tombstone } from '../src/core/types';
 import { getShowcaseCryptById, SHOWCASE_CRYPTS } from '../src/data/crypts/index';
 import { mineLocalGitRepository } from './localGitMiner';
 
-function resolveSnapshot(args: {
+/**
+ * Builds a working-tree path collision predicate for a local Git repository root.
+ * Uses `lstatSync` so existing regular files, directories, and symlinks (including
+ * dangling symlinks) or file-blocking-directory ancestors are detected without following symlinks.
+ */
+export function createWorkingTreeExistenceChecker(
+  repoRootInput: string,
+): (normalizedTargetPath: string) => boolean {
+  const rootPath = resolve(repoRootInput);
+
+  return (normalizedTargetPath: string): boolean => {
+    const candidate = resolve(rootPath, normalizedTargetPath);
+    const rel = relative(rootPath, candidate);
+    if (!rel || rel.startsWith('..') || rel.includes(`..${sep}`)) {
+      // Treat out-of-root resolution as blocked
+      return true;
+    }
+
+    try {
+      lstatSync(candidate);
+      return true;
+    } catch {
+      // Target itself does not exist; verify no ancestor segment is an existing non-directory file
+    }
+
+    let current = dirname(candidate);
+    while (current.length >= rootPath.length && current !== dirname(current)) {
+      if (current === rootPath) break;
+      try {
+        const st = lstatSync(current);
+        if (!st.isDirectory()) {
+          return true;
+        }
+      } catch {
+        // Missing intermediate directories will be created by git apply
+      }
+      current = dirname(current);
+    }
+
+    return false;
+  };
+}
+
+function resolveSnapshotWithContext(args: {
   repoPath?: string;
   cryptId?: string;
   maxCommits?: number;
-}): GraveyardSnapshot {
+}): { snapshot: GraveyardSnapshot; localRepoRoot?: string } {
   if (args.cryptId) {
     const crypt = getShowcaseCryptById(args.cryptId);
     if (!crypt) {
       const available = SHOWCASE_CRYPTS.map((c) => c.id).join(', ');
       throw new Error(`Unknown cryptId "${args.cryptId}". Available showcase crypts: ${available}`);
     }
-    return crypt;
+    return { snapshot: crypt };
   }
 
   if (args.repoPath) {
-    return mineLocalGitRepository(args.repoPath, args.maxCommits ?? 40);
+    const resolvedRoot = resolve(args.repoPath);
+    return {
+      snapshot: mineLocalGitRepository(resolvedRoot, args.maxCommits ?? 40),
+      localRepoRoot: resolvedRoot,
+    };
   }
 
   // Try current working directory git repo first; fall back to default showcase crypt
   try {
-    const localSnap = mineLocalGitRepository(process.cwd(), args.maxCommits ?? 40);
+    const cwdRoot = resolve(process.cwd());
+    const localSnap = mineLocalGitRepository(cwdRoot, args.maxCommits ?? 40);
     if (localSnap.tombstones.length > 0) {
-      return localSnap;
+      return { snapshot: localSnap, localRepoRoot: cwdRoot };
     }
   } catch {
     // Fall through to showcase crypt
   }
 
   const defaultCryptId = process.env.GIT_NECROMANCER_DEFAULT_CRYPT || SHOWCASE_CRYPTS[0].id;
-  return getShowcaseCryptById(defaultCryptId) ?? SHOWCASE_CRYPTS[0];
+  return { snapshot: getShowcaseCryptById(defaultCryptId) ?? SHOWCASE_CRYPTS[0] };
+}
+
+function resolveSnapshot(args: {
+  repoPath?: string;
+  cryptId?: string;
+  maxCommits?: number;
+}): GraveyardSnapshot {
+  return resolveSnapshotWithContext(args).snapshot;
 }
 
 function findTombstone(
@@ -234,7 +292,7 @@ export function createGitNecromancerServer(): McpServer {
       cryptId: z.string().optional().describe('Optional showcase crypt ID.'),
     },
     async ({ symbol, commit, targetHeadContext, repoPath, cryptId }) => {
-      const snapshot = resolveSnapshot({ repoPath, cryptId });
+      const { snapshot, localRepoRoot } = resolveSnapshotWithContext({ repoPath, cryptId });
       const tomb = findTombstone(snapshot, symbol, commit);
 
       if (!tomb) {
@@ -249,7 +307,13 @@ export function createGitNecromancerServer(): McpServer {
         };
       }
 
-      const resurrection = resurrectTombstone(tomb, targetHeadContext);
+      const resurrection = resurrectTombstone(
+        tomb,
+        targetHeadContext,
+        localRepoRoot
+          ? { targetExists: createWorkingTreeExistenceChecker(localRepoRoot) }
+          : undefined,
+      );
       return {
         content: [
           {
@@ -265,6 +329,9 @@ export function createGitNecromancerServer(): McpServer {
                 safetyAudit: resurrection.safetyAudit,
                 migrationNotes: resurrection.migrationNotes,
                 resurrectedCode: resurrection.resurrectedCode,
+                comparisonDiff: resurrection.comparisonDiff,
+                applicablePatch: resurrection.applicablePatch,
+                patchApplicability: resurrection.patchApplicability,
                 unifiedPatch: resurrection.unifiedPatch,
               },
               null,

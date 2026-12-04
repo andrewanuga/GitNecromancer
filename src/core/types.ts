@@ -161,6 +161,18 @@ export interface DiffLine {
   rightText: string;
 }
 
+export type PatchApplicabilityMode =
+  | 'new-file'
+  | 'rejected-collision'
+  | 'rejected-invalid-path';
+
+export interface PatchApplicability {
+  applicable: boolean;
+  mode: PatchApplicabilityMode;
+  targetPath: string;
+  reason: string;
+}
+
 export interface ResurrectionOutput {
   tombstoneId: string;
   symbolName: string;
@@ -168,6 +180,24 @@ export interface ResurrectionOutput {
   summary: string;
   originalCode: string;
   resurrectedCode: string;
+  /**
+   * Human-readable unified diff comparing the historical corpse (`a/<originalPath>`)
+   * against the resurrected output (`b/<targetPath>`). For visual review only — not for `git apply`.
+   */
+  comparisonDiff: string;
+  /**
+   * Real Git unified patch suitable for `git apply --check` and `git apply` against a target
+   * working tree, or `null` when safe patch generation is refused (e.g. target path collision).
+   */
+  applicablePatch: string | null;
+  /**
+   * Structured explanation of whether `applicablePatch` can be safely applied and why.
+   */
+  patchApplicability: PatchApplicability;
+  /**
+   * @deprecated Visual comparison diff retained temporarily for backward compatibility.
+   * Use `comparisonDiff` for human inspection and `applicablePatch` for `git apply`.
+   */
   unifiedPatch: string;
   sideBySideDiff: DiffLine[];
   migrationNotes: string[];

@@ -149,7 +149,7 @@ describe('AST Autopsy & Safe Resurrection — fast-check Property-Based Tests', 
     }
   });
 
-  it('safely modernizes CJS exports, for-loop var counters, switch complexity, and rejects speculative imports', () => {
+  it('safely modernizes CJS exports, preserves var declarations verbatim, counts switch complexity, and rejects speculative imports', () => {
     const legacyCode = [
       `const crypto = require('crypto');`,
       `exports.sumWithSwitch = function sumWithSwitch(mode, items) {`,
@@ -184,7 +184,8 @@ describe('AST Autopsy & Safe Resurrection — fast-check Property-Based Tests', 
       referencedRecently: false,
     });
 
-    expect(res.resurrectedCode).toContain('for (let i = 0;');
+    expect(res.resurrectedCode).toContain('var total = 0;');
+    expect(res.resurrectedCode).toContain('for (var i = 0;');
     expect(res.resurrectedCode).toContain('export const sumWithSwitch =');
     expect(res.resurrectedCode).toContain('TODO(necromancer)');
     expect(res.safetyAudit.noSpeculativeImports).toBe(true);

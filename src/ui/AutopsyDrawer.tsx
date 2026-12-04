@@ -33,7 +33,7 @@ export function AutopsyDrawer({
   onClose,
 }: AutopsyDrawerProps) {
   const [activeTab, setActiveTab] = useState<'autopsy' | 'resurrect'>('autopsy');
-  const [diffMode, setDiffMode] = useState<'side-by-side' | 'unified'>('side-by-side');
+  const [diffMode, setDiffMode] = useState<'side-by-side' | 'comparison' | 'patch'>('side-by-side');
   const [ritualStage, setRitualStage] = useState<'idle' | 'summoning' | 'complete'>('idle');
   const [resurrection, setResurrection] = useState<ResurrectionOutput | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -91,8 +91,8 @@ export function AutopsyDrawer({
   };
 
   const handleDownloadPatch = () => {
-    if (!resurrection) return;
-    const blob = new Blob([resurrection.unifiedPatch], { type: 'text/x-diff;charset=utf-8' });
+    if (!resurrection?.applicablePatch) return;
+    const blob = new Blob([resurrection.applicablePatch], { type: 'text/x-diff;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -459,12 +459,21 @@ export function AutopsyDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setDiffMode('unified')}
+                  onClick={() => setDiffMode('comparison')}
                   className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
-                    diffMode === 'unified' ? 'bg-violet-600 text-white' : 'opacity-75'
+                    diffMode === 'comparison' ? 'bg-violet-600 text-white' : 'opacity-75'
                   }`}
                 >
-                  Unified .patch
+                  Comparison Diff
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiffMode('patch')}
+                  className={`px-2.5 py-1 rounded-md font-medium cursor-pointer ${
+                    diffMode === 'patch' ? 'bg-violet-600 text-white' : 'opacity-75'
+                  }`}
+                >
+                  Git Patch
                 </button>
               </div>
 
@@ -485,7 +494,9 @@ export function AutopsyDrawer({
                 <button
                   type="button"
                   onClick={handleDownloadPatch}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white cursor-pointer"
+                  disabled={!resurrection.applicablePatch}
+                  title={resurrection.patchApplicability.reason}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-600 hover:bg-teal-500 disabled:opacity-45 disabled:cursor-not-allowed text-white cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download .patch
@@ -570,7 +581,7 @@ export function AutopsyDrawer({
                   ))}
                 </div>
               </div>
-            ) : (
+            ) : diffMode === 'comparison' ? (
               <div
                 className="rounded-xl border overflow-hidden font-mono text-xs leading-5"
                 style={{
@@ -579,7 +590,7 @@ export function AutopsyDrawer({
                 }}
               >
                 <div className="overflow-x-auto max-h-[420px] overflow-y-auto p-3">
-                  {resurrection.unifiedPatch.split('\n').map((line, i) => {
+                  {resurrection.comparisonDiff.split('\n').map((line, i) => {
                     const isAdd = line.startsWith('+') && !line.startsWith('+++');
                     const isDel = line.startsWith('-') && !line.startsWith('---');
                     const isMeta = line.startsWith('@@') || line.startsWith('diff ') || line.startsWith('#');
@@ -605,6 +616,57 @@ export function AutopsyDrawer({
                     );
                   })}
                 </div>
+              </div>
+            ) : resurrection.applicablePatch ? (
+              <div
+                className="rounded-xl border overflow-hidden font-mono text-xs leading-5"
+                style={{
+                  backgroundColor: 'var(--code-bg)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="overflow-x-auto max-h-[420px] overflow-y-auto p-3">
+                  {resurrection.applicablePatch.split('\n').map((line, i) => {
+                    const isAdd = line.startsWith('+') && !line.startsWith('+++');
+                    const isMeta =
+                      line.startsWith('@@') ||
+                      line.startsWith('diff ') ||
+                      line.startsWith('new file mode ') ||
+                      line.startsWith('--- ') ||
+                      line.startsWith('+++ ');
+                    return (
+                      <div
+                        key={i}
+                        className="px-2 whitespace-pre"
+                        style={{
+                          backgroundColor: isAdd
+                            ? daylight
+                              ? 'rgba(15,118,110,0.12)'
+                              : 'rgba(45,212,191,0.14)'
+                            : 'transparent',
+                          color: isMeta ? 'var(--accent-violet)' : undefined,
+                        }}
+                      >
+                        {line || '\u00A0'}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div
+                className="rounded-xl border p-4 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-slate)',
+                  borderColor: 'var(--accent-crimson)',
+                }}
+              >
+                <div className="font-semibold text-rose-400 mb-1">
+                  Applicable Git Patch Unavailable ({resurrection.patchApplicability.mode})
+                </div>
+                <p style={{ color: 'var(--text-secondary)' }}>
+                  {resurrection.patchApplicability.reason}
+                </p>
               </div>
             )}
 
