@@ -155,6 +155,16 @@ export function extractImports(code: string): string[] {
 }
 
 /**
+ * Extracts a GitHub issue/PR reference string from a commit message, e.g. "#4412" or "closes #71204".
+ * Returns a display string like "#4412 (referenced in commit)" or undefined if none found.
+ */
+export function extractReferencedIssue(commitMessage: string): string | undefined {
+  const match = commitMessage.match(/#(\d{3,6})/);
+  if (!match) return undefined;
+  return `#${match[1]} (referenced in commit)`;
+}
+
+/**
  * Splits a unified diff patch into deleted lines (`-` excluding `---`) and added lines (`+` excluding `+++`).
  */
 export function splitPatchLines(patch: string): { deletedLines: string[]; addedLines: string[] } {
@@ -387,6 +397,7 @@ export function analyzeCommitDiff(commit: CommitDiffInput): Tombstone[] {
           formerImports: [],
           language: detectLanguage(file.filename),
           referencedRecently: /revert|deprecat|legacy|issue|#|fix/i.test(commit.message),
+          referencedIssue: extractReferencedIssue(commit.message),
         });
       }
       continue;
@@ -446,6 +457,7 @@ export function analyzeCommitDiff(commit: CommitDiffInput): Tombstone[] {
         formerImports: sym.formerImports,
         language: detectLanguage(file.filename),
         referencedRecently: /revert|deprecat|legacy|todo|fixme|#\d+/i.test(commit.message),
+        referencedIssue: extractReferencedIssue(commit.message),
       });
     }
   }

@@ -9,13 +9,13 @@ import type {
 const OBELISK_LOC_THRESHOLD = 200;
 const MAUSOLEUM_LOC_THRESHOLD = 450;
 
-const CELL_PADDING = 28; // Guaranteed minimum separation between adjacent monuments
-const MAX_JITTER = 7; // Strictly < CELL_PADDING / 2 -> guarantees zero AABB overlap
-const DISTRICT_PADDING_X = 56;
-const DISTRICT_PADDING_TOP = 74;
-const DISTRICT_PADDING_BOTTOM = 44;
-const DISTRICT_GAP_X = 120;
-const DISTRICT_GAP_Y = 120;
+const CELL_PADDING = 44; // Guaranteed minimum separation between adjacent monuments
+const MAX_JITTER = 11; // Strictly < CELL_PADDING / 2 -> guarantees zero AABB overlap
+const DISTRICT_PADDING_X = 76;
+const DISTRICT_PADDING_TOP = 132;
+const DISTRICT_PADDING_BOTTOM = 64;
+const DISTRICT_GAP_X = 148;
+const DISTRICT_GAP_Y = 148;
 
 /**
  * Deterministic 32-bit FNV-1a integer hash.
@@ -96,12 +96,12 @@ export function formatDistrictName(directory: string): string {
 function getFootprint(kind: MonumentKind): { width: number; height: number } {
   switch (kind) {
     case 'mausoleum':
-      return { width: 146, height: 112 };
+      return { width: 214, height: 158 };
     case 'obelisk':
-      return { width: 108, height: 118 };
+      return { width: 168, height: 164 };
     case 'tombstone':
     default:
-      return { width: 112, height: 96 };
+      return { width: 168, height: 142 };
   }
 }
 
@@ -207,8 +207,8 @@ export function computeGraveyardLayout(
     const rows = Math.ceil(ordered.length / cols);
 
     // Uniform cell stride large enough for the biggest monument in this district + guaranteed padding
-    let maxFootW = 112;
-    let maxFootH = 96;
+    let maxFootW = 168;
+    let maxFootH = 142;
     for (const item of ordered) {
       const fp = getFootprint(classifyMonumentKind(item));
       if (fp.width > maxFootW) maxFootW = fp.width;

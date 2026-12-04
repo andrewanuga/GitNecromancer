@@ -1,20 +1,25 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertCircle,
+  ArrowRight,
   Check,
   ChevronDown,
+  Github,
+  KeyRound,
   Loader2,
   Search,
+  Skull,
   SlidersHorizontal,
+  Terminal,
   X,
 } from 'lucide-react';
-import { mineGitHubRepository } from '@/core/gitMiner';
+import { mineRepositoryViaServer } from '@/core/clientRepoMiner';
 import { classifyMonumentKind, computeGraveyardLayout } from '@/core/graveyardLayout';
 import { GothicSoundscape } from '@/core/soundscape';
 import type { GraveyardSnapshot, MonumentKind, Tombstone } from '@/core/types';
-import { SHOWCASE_CRYPTS } from '@/data/crypts';
 import { AutopsyDrawer } from './AutopsyDrawer';
 import { CursedAnalyticsPanel } from './CursedAnalyticsPanel';
 import { type CameraTarget, GraveyardCanvas } from './GraveyardCanvas';
@@ -34,7 +39,7 @@ const FILTER_OPTIONS: ReadonlyArray<{ id: MonumentFilter; label: string; hint: s
 ];
 
 export function GitNecromancerStudio() {
-  const [snapshot, setSnapshot] = useState<GraveyardSnapshot>(SHOWCASE_CRYPTS[0]);
+  const [snapshot, setSnapshot] = useState<GraveyardSnapshot | null>(null);
   const [selectedTombstone, setSelectedTombstone] = useState<Tombstone | null>(null);
   const [highlightedCommitSha, setHighlightedCommitSha] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -67,7 +72,7 @@ export function GitNecromancerStudio() {
 
   // Timeline Scrubber ("Rewind the Century")
   const { minMs, maxMs } = useMemo(() => {
-    const timestamps = snapshot.tombstones
+    const timestamps = (snapshot?.tombstones ?? [])
       .map((t) => Date.parse(t.deletedAt))
       .filter((ms) => !Number.isNaN(ms));
     if (timestamps.length === 0) {
@@ -88,9 +93,9 @@ export function GitNecromancerStudio() {
     setIsTimelinePlaying(false);
     setSelectedTombstone(null);
     setHighlightedCommitSha(null);
-  }, [snapshot.id, maxMs]);
+  }, [snapshot?.id, maxMs]);
 
-  // Respect user's prefers-reduced-motion & collapse sidebar on narrow screens on mount
+  // Respect user's prefers-reduced-motion, collapse sidebar on narrow screens, and apply ?repo= deep link
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -98,6 +103,47 @@ export function GitNecromancerStudio() {
     }
     if (window.innerWidth < 768) {
       setSidebarCollapsed(true);
+    }
+    const params = new URLSearchParams(window.location.search);
+    const repoParam = params.get('repo')?.trim();
+
+    if (repoParam) {
+      const pendingPat = window.sessionStorage.getItem('necromancer_pending_pat') || '';
+      window.sessionStorage.removeItem('necromancer_pending_pat');
+      const depthParam = Number(params.get('depth'));
+      const autoDepth =
+        Number.isFinite(depthParam) && depthParam > 0
+          ? depthParam
+          : pendingPat
+            ? 200
+            : 100;
+      setRepoInput(repoParam);
+      if (pendingPat) setGithubPat(pendingPat);
+      setCommitDepth(autoDepth);
+      setSnapshot(null);
+      setMiningState({
+        loading: true,
+        status: `Summoning ${repoParam}…`,
+        percent: 8,
+        error: null,
+      });
+
+      mineRepositoryViaServer(repoParam, {
+        token: pendingPat || undefined,
+        maxCommits: autoDepth,
+        onProgress: (status, percent) => {
+          setMiningState((prev) => ({ ...prev, status, percent }));
+        },
+      })
+        .then((mined) => {
+          setSnapshot(mined);
+          setMiningState({ loading: false, status: '', percent: 100, error: null });
+        })
+        .catch((err: unknown) => {
+          const message =
+            err instanceof Error ? err.message : 'Failed to mine GitHub repository.';
+          setMiningState({ loading: false, status: '', percent: 0, error: message });
+        });
     }
   }, []);
 
@@ -171,10 +217,12 @@ export function GitNecromancerStudio() {
   // Compute deterministic zero-overlap graveyard layout
   const layout = useMemo(
     () =>
-      computeGraveyardLayout(snapshot.tombstones, {
-        referenceDate: new Date('2026-11-19T12:00:00Z'),
-        staleBranchCount: snapshot.staleBranches.length,
-      }),
+      snapshot
+        ? computeGraveyardLayout(snapshot.tombstones, {
+            referenceDate: new Date(),
+            staleBranchCount: snapshot.staleBranches.length,
+          })
+        : null,
     [snapshot],
   );
 
@@ -185,7 +233,7 @@ export function GitNecromancerStudio() {
     const matched = q.length > 0 ? new Set<string>() : null;
     const results: Tombstone[] = [];
 
-    for (const t of snapshot.tombstones) {
+    for (const t of snapshot?.tombstones ?? []) {
       const kind = classifyMonumentKind(t);
       const passesFilter =
         monumentFilter === 'all' ||
@@ -212,7 +260,7 @@ export function GitNecromancerStudio() {
     }
 
     return { visibleIds: visible, matchedIds: matched, searchResults: results };
-  }, [snapshot.tombstones, monumentFilter, searchQuery, timelineCutoffMs]);
+  }, [snapshot, monumentFilter, searchQuery, timelineCutoffMs]);
 
   const flyToCoordinates = useCallback((x: number, y: number, zoom: number) => {
     cameraNonceRef.current += 1;
@@ -221,15 +269,17 @@ export function GitNecromancerStudio() {
 
   const handleFocusDistrict = useCallback(
     (directory: string) => {
+      if (!layout) return;
       const dist = layout.districts.find((d) => d.directory === directory);
       if (!dist) return;
       flyToCoordinates(dist.x + dist.width / 2, dist.y + dist.height / 2, 1.08);
     },
-    [layout.districts, flyToCoordinates],
+    [layout, flyToCoordinates],
   );
 
   const handleJumpToTombstone = useCallback(
     (tomb: Tombstone) => {
+      if (!layout) return;
       const mon = layout.monuments.find((m) => m.tombstone.id === tomb.id);
       if (mon) {
         flyToCoordinates(mon.centerX, mon.centerY - 20, 1.35);
@@ -237,7 +287,7 @@ export function GitNecromancerStudio() {
       setSelectedTombstone(tomb);
       setSearchQuery('');
     },
-    [layout.monuments, flyToCoordinates],
+    [layout, flyToCoordinates],
   );
 
   const handleTogglePlay = () => {
@@ -262,6 +312,7 @@ export function GitNecromancerStudio() {
     if (!repoInput.trim() || miningState.loading) return;
 
     setOpenDropdown('none');
+    setSnapshot(null);
     setMiningState({
       loading: true,
       status: 'Summoning repository history…',
@@ -270,7 +321,7 @@ export function GitNecromancerStudio() {
     });
 
     try {
-      const mined = await mineGitHubRepository(repoInput, {
+      const mined = await mineRepositoryViaServer(repoInput, {
         token: githubPat || undefined,
         maxCommits: commitDepth,
         onProgress: (status, percent) => {
@@ -294,7 +345,7 @@ export function GitNecromancerStudio() {
 
   return (
     <div
-      className="h-screen w-screen flex flex-col overflow-hidden"
+      className="h-screen w-screen flex flex-col overflow-hidden select-none"
       style={{
         backgroundColor: 'var(--bg-crypt)',
         color: 'var(--text-primary)',
@@ -309,13 +360,17 @@ export function GitNecromancerStudio() {
           borderColor: 'var(--border-stone)',
         }}
       >
-        {/* Left: Skull Logo + Wordmark */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        {/* Left: Skull Logo + Wordmark (Links back to Landing Page) */}
+        <Link
+          href="/"
+          title="Back to GitNecromancer overview"
+          className="flex items-center gap-2.5 shrink-0 rounded-lg hover:opacity-90 transition-opacity"
+        >
           <NecromancerLogo size={32} />
           <h1 className="font-gothic text-[15px] sm:text-base font-bold tracking-[0.06em]">
             GitNecromancer
           </h1>
-        </div>
+        </Link>
 
         {/* Center: Unified Repository Dropdown + Inline Search */}
         <div className="flex items-center gap-2 flex-1 justify-center max-w-2xl min-w-0">
@@ -334,19 +389,25 @@ export function GitNecromancerStudio() {
                   openDropdown === 'crypt' ? 'var(--accent-violet)' : 'var(--border-subtle)',
               }}
             >
-              <span className="w-1.5 h-1.5 rounded-full bg-violet-400 shrink-0" />
-              <span className="font-mono truncate max-w-[140px] sm:max-w-[210px]">
-                {snapshot.repoFullName}
-              </span>
               <span
-                className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded"
-                style={{
-                  backgroundColor: 'var(--bg-panel)',
-                  color: 'var(--text-secondary)',
-                }}
-              >
-                {snapshot.tombstones.length}
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                  snapshot ? 'bg-amber-400' : 'bg-zinc-500'
+                }`}
+              />
+              <span className="font-mono truncate max-w-[140px] sm:max-w-[210px]">
+                {snapshot ? snapshot.repoFullName : repoInput.trim() || 'Connect Repository'}
               </span>
+              {snapshot && (
+                <span
+                  className="hidden sm:inline font-mono text-[10px] px-1.5 py-0.5 rounded"
+                  style={{
+                    backgroundColor: 'var(--bg-panel)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  {snapshot.tombstones.length}
+                </span>
+              )}
               <ChevronDown
                 className={`w-3.5 h-3.5 opacity-60 transition-transform ${
                   openDropdown === 'crypt' ? 'rotate-180' : ''
@@ -362,55 +423,6 @@ export function GitNecromancerStudio() {
                   borderColor: 'var(--border-stone)',
                 }}
               >
-                {/* Showcase Crypts List */}
-                <div className="p-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div
-                    className="px-2 py-1 text-[10px] font-semibold uppercase tracking-widest"
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    Pre-Indexed Crypts
-                  </div>
-                  <div className="mt-1 space-y-0.5">
-                    {SHOWCASE_CRYPTS.map((crypt) => {
-                      const active = snapshot.id === crypt.id;
-                      return (
-                        <button
-                          key={crypt.id}
-                          type="button"
-                          onClick={() => {
-                            setSnapshot(crypt);
-                            setMiningState((p) => ({ ...p, error: null }));
-                            setOpenDropdown('none');
-                          }}
-                          className="w-full text-left px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 transition-colors cursor-pointer"
-                          style={{
-                            backgroundColor: active ? 'var(--bg-elevated)' : 'transparent',
-                          }}
-                        >
-                          <div className="min-w-0">
-                            <div className="text-xs font-medium truncate flex items-center gap-1.5">
-                              {crypt.displayName}
-                              {active && <Check className="w-3.5 h-3.5 text-violet-400 shrink-0" />}
-                            </div>
-                            <div
-                              className="font-mono text-[10px] truncate"
-                              style={{ color: 'var(--text-muted)' }}
-                            >
-                              {crypt.repoFullName}
-                            </div>
-                          </div>
-                          <span
-                            className="font-mono text-[10px] shrink-0"
-                            style={{ color: 'var(--text-secondary)' }}
-                          >
-                            {crypt.tombstones.length} graves
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
                 {/* Live GitHub Repo Ingestion Form */}
                 <form onSubmit={handleMineGitHub} className="p-3 space-y-3">
                   <div
@@ -488,11 +500,6 @@ export function GitNecromancerStudio() {
                         </button>
                       ))}
                     </div>
-                    {commitDepth > 45 && !githubPat.trim() && (
-                      <p className="text-[11px] text-amber-400 leading-snug pt-0.5">
-                        Scanning {commitDepth} commits requires a GitHub PAT below to avoid the 60 req/hr unauthenticated limit.
-                      </p>
-                    )}
                   </div>
 
                   {/* Optional GitHub PAT */}
@@ -825,64 +832,204 @@ export function GitNecromancerStudio() {
         </div>
       )}
 
-      {/* Main Split Workspace: Analytics Sidebar + Interactive Graveyard Canvas */}
-      <main className="flex-1 flex min-h-0 relative overflow-hidden">
-        <CursedAnalyticsPanel
-          snapshot={snapshot}
-          collapsed={sidebarCollapsed}
-          highlightedCommitSha={highlightedCommitSha}
-          daylight={daylight}
-          onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
-          onFocusDistrict={handleFocusDistrict}
-          onHighlightCommit={setHighlightedCommitSha}
-        />
+      {/* Main Split Workspace: Analytics Sidebar + Interactive Graveyard Canvas (only when a real repo is loaded) */}
+      {snapshot && layout ? (
+        <>
+          <main className="flex-1 flex min-h-0 relative overflow-hidden">
+            <CursedAnalyticsPanel
+              snapshot={snapshot}
+              collapsed={sidebarCollapsed}
+              highlightedCommitSha={highlightedCommitSha}
+              daylight={daylight}
+              onToggleCollapse={() => setSidebarCollapsed((c) => !c)}
+              onFocusDistrict={handleFocusDistrict}
+              onHighlightCommit={setHighlightedCommitSha}
+            />
 
-        <div className="flex-1 relative min-w-0 h-full">
-          <GraveyardCanvas
-            layout={layout}
-            visibleIds={visibleIds}
-            matchedIds={matchedIds}
-            selectedId={selectedTombstone?.id ?? null}
-            highlightedCommitSha={highlightedCommitSha}
-            timelineCutoffMs={timelineCutoffMs}
-            daylight={daylight}
-            cameraTarget={cameraTarget}
-            onSelectTombstone={setSelectedTombstone}
+            <div className="flex-1 relative min-w-0 h-full">
+              <GraveyardCanvas
+                layout={layout}
+                visibleIds={visibleIds}
+                matchedIds={matchedIds}
+                selectedId={selectedTombstone?.id ?? null}
+                highlightedCommitSha={highlightedCommitSha}
+                timelineCutoffMs={timelineCutoffMs}
+                daylight={daylight}
+                cameraTarget={cameraTarget}
+                onSelectTombstone={setSelectedTombstone}
+              />
+            </div>
+
+            {/* Right Slide-Over Autopsy & Resurrection Drawer */}
+            <AutopsyDrawer
+              tombstone={selectedTombstone}
+              repoFullName={snapshot.repoFullName}
+              daylight={daylight}
+              onClose={() => setSelectedTombstone(null)}
+            />
+          </main>
+
+          {/* Bottom Timeline Scrubber ("Rewind the Century") */}
+          <TimelineScrubber
+            tombstones={snapshot.tombstones}
+            minMs={minMs}
+            maxMs={maxMs}
+            cutoffMs={timelineCutoffMs}
+            isPlaying={isTimelinePlaying}
+            visibleCount={visibleIds.size}
+            onChangeCutoff={(ms) => {
+              setIsTimelinePlaying(false);
+              setTimelineCutoffMs(ms);
+            }}
+            onTogglePlay={handleTogglePlay}
+            onReset={() => {
+              setIsTimelinePlaying(false);
+              setTimelineCutoffMs(maxMs);
+            }}
           />
-        </div>
+        </>
+      ) : (
+        <main className="flex-1 flex items-center justify-center p-6 relative overflow-y-auto select-text">
+          <div
+            className="w-full max-w-xl rounded-2xl border p-6 sm:p-8 shadow-2xl space-y-5"
+            style={{
+              backgroundColor: 'var(--bg-panel)',
+              borderColor: 'var(--border-stone)',
+            }}
+          >
+            {miningState.loading ? (
+              <div className="text-center py-6 space-y-4">
+                <div className="mx-auto w-12 h-12 rounded-2xl border border-amber-400/40 bg-amber-500/10 flex items-center justify-center">
+                  <Loader2 className="w-6 h-6 text-amber-400 animate-spin" />
+                </div>
+                <div className="space-y-1">
+                  <h2 className="font-gothic text-2xl font-bold">Exhuming Repository History</h2>
+                  <p className="text-xs font-mono" style={{ color: 'var(--text-secondary)' }}>
+                    {miningState.status || `Scanning ${repoInput}…`}
+                  </p>
+                </div>
+                <div className="max-w-sm mx-auto h-2 rounded-full overflow-hidden bg-black/40">
+                  <div
+                    className="h-full bg-amber-400 transition-all duration-300"
+                    style={{ width: `${Math.max(8, miningState.percent)}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="space-y-2">
+                  <div className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-[0.2em] text-amber-400">
+                    <Skull className="w-3.5 h-3.5" />
+                    <span>
+                      {miningState.error?.includes('No substantial code deletions')
+                        ? 'Untouched Crypt Ground'
+                        : 'Bind a Repository'}
+                    </span>
+                  </div>
+                  <h2 className="font-gothic text-2xl sm:text-3xl font-bold">
+                    {miningState.error?.includes('No substantial code deletions')
+                      ? `No Buried Functions Found in ${repoInput || 'Recent Commits'}`
+                      : 'Summon Your GitHub Repository'}
+                  </h2>
+                  <p className="text-sm leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                    {miningState.error?.includes('No substantial code deletions')
+                      ? `The last ${commitDepth} commits of ${repoInput} contain no deleted functions or classes yet. Increase commit scan depth with a GitHub token below, or connect another repository.`
+                      : 'No pre-made template data is loaded. Enter any GitHub repository below to mine its real deleted functions into the graveyard.'}
+                  </p>
+                </div>
 
-        {/* Right Slide-Over Autopsy & Resurrection Drawer */}
-        <AutopsyDrawer
-          tombstone={selectedTombstone}
-          repoFullName={snapshot.repoFullName}
-          daylight={daylight}
-          onClose={() => setSelectedTombstone(null)}
-        />
-      </main>
+                <form onSubmit={handleMineGitHub} className="space-y-4">
+                  <div
+                    className="flex items-center gap-2.5 px-3.5 h-11 rounded-xl border"
+                    style={{
+                      backgroundColor: 'var(--bg-slate)',
+                      borderColor: 'var(--border-stone)',
+                    }}
+                  >
+                    <Github className="w-4 h-4 text-amber-400 shrink-0" />
+                    <input
+                      type="text"
+                      value={repoInput}
+                      onChange={(e) => setRepoInput(e.target.value)}
+                      placeholder="owner/repo or https://github.com/owner/repo"
+                      className="w-full bg-transparent text-sm font-mono focus:outline-none"
+                    />
+                  </div>
 
-      {/* Bottom Timeline Scrubber ("Rewind the Century") */}
-      <TimelineScrubber
-        tombstones={snapshot.tombstones}
-        minMs={minMs}
-        maxMs={maxMs}
-        cutoffMs={timelineCutoffMs}
-        isPlaying={isTimelinePlaying}
-        visibleCount={visibleIds.size}
-        onChangeCutoff={(ms) => {
-          setIsTimelinePlaying(false);
-          setTimelineCutoffMs(ms);
-        }}
-        onTogglePlay={handleTogglePlay}
-        onReset={() => {
-          setIsTimelinePlaying(false);
-          setTimelineCutoffMs(maxMs);
-        }}
-      />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[30, 100, 200].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setCommitDepth(preset)}
+                          className={`h-9 rounded-xl border text-xs font-mono transition-colors cursor-pointer ${
+                            commitDepth === preset
+                              ? 'border-amber-400/60 bg-amber-500/15 text-amber-300 font-semibold'
+                              : 'opacity-75 hover:opacity-100'
+                          }`}
+                          style={
+                            commitDepth === preset
+                              ? undefined
+                              : {
+                                  backgroundColor: 'var(--bg-slate)',
+                                  borderColor: 'var(--border-subtle)',
+                                }
+                          }
+                        >
+                          {preset}c
+                        </button>
+                      ))}
+                    </div>
+
+                    <div
+                      className="flex items-center gap-2 px-3 h-9 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--bg-slate)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-teal-400 shrink-0" />
+                      <input
+                        type="password"
+                        value={githubPat}
+                        onChange={(e) => setGithubPat(e.target.value)}
+                        placeholder="Optional PAT (ghp_...)"
+                        className="w-full bg-transparent text-xs font-mono focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <Link
+                      href="/dashboard"
+                      className="inline-flex items-center gap-1.5 text-xs font-mono hover:text-amber-400 transition-colors"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      <Terminal className="w-3.5 h-3.5 text-teal-400" />
+                      <span>Configure Kiro MCP on /dashboard</span>
+                    </Link>
+
+                    <button
+                      type="submit"
+                      disabled={!repoInput.trim()}
+                      className="h-10 inline-flex items-center gap-2 px-5 rounded-xl text-sm font-semibold text-black bg-amber-400 hover:bg-amber-300 disabled:opacity-40 transition-colors cursor-pointer"
+                    >
+                      <span>Exhume Repository</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
+                </form>
+              </>
+            )}
+          </div>
+        </main>
+      )}
 
       {/* Kiro MCP Integration Guide Modal */}
       <McpGuideModal
         open={mcpModalOpen}
-        repoFullName={snapshot.repoFullName}
+        repoFullName={snapshot?.repoFullName ?? (repoInput.trim() || 'your-org/your-repo')}
         onClose={() => setMcpModalOpen(false)}
       />
     </div>

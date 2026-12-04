@@ -20,6 +20,8 @@ interface GraveyardCanvasProps {
   timelineCutoffMs: number;
   daylight: boolean;
   cameraTarget: CameraTarget | null;
+  cinematic: boolean;
+  storyFocusIds: Set<string> | null;
   onSelectTombstone: (tombstone: Tombstone) => void;
 }
 
@@ -32,6 +34,9 @@ interface Firefly {
   size: number;
   color: string;
 }
+
+/** Monuments are drawn 1.5x larger than their layout units for a bolder, grander graveyard. */
+const MONUMENT_SCALE = 1.5;
 
 function truncateLabel(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
@@ -69,6 +74,8 @@ export function GraveyardCanvas({
   timelineCutoffMs,
   daylight,
   cameraTarget,
+  cinematic,
+  storyFocusIds,
   onSelectTombstone,
 }: GraveyardCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -122,7 +129,7 @@ export function GraveyardCanvas({
       const centerY = (bounds.minY + bounds.maxY) / 2;
       const scaleX = (rect.width - 64) / Math.max(400, bounds.width);
       const scaleY = (rect.height - 96) / Math.max(300, bounds.height);
-      const nextZoom = Math.max(0.32, Math.min(1.15, Math.min(scaleX, scaleY)));
+      const nextZoom = Math.max(0.16, Math.min(1.25, Math.min(scaleX, scaleY)));
 
       const cam = cameraRef.current;
       cam.targetX = centerX;
@@ -336,7 +343,7 @@ export function GraveyardCanvas({
     const worldBeforeY = (sy - rect.height / 2) / cam.zoom + cam.y;
 
     const factor = e.deltaY < 0 ? 1.12 : 0.89;
-    const nextZoom = Math.max(0.28, Math.min(2.35, cam.zoom * factor));
+    const nextZoom = Math.max(0.14, Math.min(2.8, cam.zoom * factor));
     cam.zoom = nextZoom;
 
     cam.x = worldBeforeX - (sx - rect.width / 2) / nextZoom;
@@ -353,7 +360,7 @@ export function GraveyardCanvas({
 
   const adjustZoom = (delta: number) => {
     const cam = cameraRef.current;
-    const next = Math.max(0.28, Math.min(2.35, cam.zoom * delta));
+    const next = Math.max(0.14, Math.min(2.8, cam.zoom * delta));
     cam.targetX = cam.x;
     cam.targetY = cam.y;
     cam.targetZoom = next;
@@ -439,51 +446,51 @@ export function GraveyardCanvas({
         d.tombstoneCount === 1 ? 'grave' : 'graves'
       }  ·  -${d.linesDeleted.toLocaleString()} LOC`;
       const minNeededW = Math.max(
-        d.displayName.length * 9.5 + (isHighChurn ? 96 : 32),
-        subText.length * 6.2 + 28,
+        d.displayName.length * 12.5 + (isHighChurn ? 128 : 40),
+        subText.length * 7.6 + 36,
       );
-      const plaqueW = Math.min(d.width - 32, Math.max(210, minNeededW));
+      const plaqueW = Math.min(d.width - 32, Math.max(280, minNeededW));
       const plaqueX = d.x + 16;
-      const plaqueY = d.y + 14;
+      const plaqueY = d.y + 16;
 
       ctx.fillStyle = isDaylight ? '#FFFFFF' : '#13111E';
       ctx.strokeStyle = isDaylight
         ? 'rgba(45, 35, 70, 0.32)'
         : isHighChurn
-          ? 'rgba(244, 63, 94, 0.42)'
-          : 'rgba(255, 255, 255, 0.14)';
-      ctx.lineWidth = 1.2;
+          ? 'rgba(244, 63, 94, 0.5)'
+          : 'rgba(245, 158, 11, 0.32)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.roundRect(plaqueX, plaqueY, plaqueW, 38, 7);
+      ctx.roundRect(plaqueX, plaqueY, plaqueW, 56, 10);
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = isDaylight ? '#181226' : '#F1EFF7';
-      ctx.font = '600 12.5px Cinzel, Georgia, serif';
+      ctx.font = '700 17px Cinzel, Georgia, serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       ctx.fillText(
         truncateLabel(d.displayName, isHighChurn ? 20 : 28),
-        plaqueX + 12,
-        plaqueY + 12.5,
+        plaqueX + 14,
+        plaqueY + 18,
       );
 
-      if (isHighChurn && plaqueW >= 220) {
+      if (isHighChurn && plaqueW >= 280) {
         const tagText = 'HIGH CHURN';
-        ctx.font = '600 8.5px "JetBrains Mono", monospace';
-        const tagW = ctx.measureText(tagText).width + 10;
-        const tagX = plaqueX + plaqueW - tagW - 10;
-        ctx.fillStyle = isDaylight ? 'rgba(136, 19, 55, 0.12)' : 'rgba(244, 63, 94, 0.2)';
+        ctx.font = '700 10.5px "JetBrains Mono", monospace';
+        const tagW = ctx.measureText(tagText).width + 14;
+        const tagX = plaqueX + plaqueW - tagW - 12;
+        ctx.fillStyle = isDaylight ? 'rgba(136, 19, 55, 0.14)' : 'rgba(244, 63, 94, 0.24)';
         ctx.beginPath();
-        ctx.roundRect(tagX, plaqueY + 5.5, tagW, 14, 4);
+        ctx.roundRect(tagX, plaqueY + 8, tagW, 20, 5);
         ctx.fill();
         ctx.fillStyle = isDaylight ? '#881337' : '#FB7185';
-        ctx.fillText(tagText, tagX + 5, plaqueY + 13);
+        ctx.fillText(tagText, tagX + 7, plaqueY + 18.5);
       }
 
-      ctx.fillStyle = isDaylight ? '#4B4261' : '#9C97AD';
-      ctx.font = '500 10px "JetBrains Mono", monospace';
-      ctx.fillText(subText, plaqueX + 12, plaqueY + 27.5);
+      ctx.fillStyle = isDaylight ? '#4B4261' : '#B4AFC6';
+      ctx.font = '500 12px "JetBrains Mono", monospace';
+      ctx.fillText(subText, plaqueX + 14, plaqueY + 40);
 
       ctx.restore();
     };
@@ -499,14 +506,68 @@ export function GraveyardCanvas({
       isHighlighted: boolean,
       isDimmed: boolean,
       isDaylight: boolean,
+      isStoryFocus: boolean,
+      isCinematic: boolean,
     ) => {
       const { tombstone, monumentKind, monumentHeight, weathering } = m;
       ctx.save();
-      ctx.globalAlpha = isDimmed ? 0.24 : Math.min(1, 0.2 + rise * 0.8);
+      const storyDim = isCinematic && !isStoryFocus ? 0.58 : 1;
+      ctx.globalAlpha = (isDimmed ? 0.24 : Math.min(1, 0.2 + rise * 0.8)) * storyDim;
 
       const baseX = m.centerX;
       const baseY = m.y + m.height - 14;
-      const riseOffset = (1 - rise) * 34;
+      const riseOffset = (1 - rise) * 58;
+
+      // Chapter spotlight: amber resurrection beam, pulsing grave ring & rising ghosts
+      if (isStoryFocus) {
+        const beamPulse = 0.62 + Math.sin(timeSec * 3 + m.crackSeed * 9) * 0.26;
+        const beam = ctx.createLinearGradient(baseX, baseY, baseX, baseY - 340);
+        beam.addColorStop(0, `rgba(251, 191, 36, ${0.38 * beamPulse})`);
+        beam.addColorStop(1, 'rgba(251, 191, 36, 0)');
+        ctx.fillStyle = beam;
+        ctx.beginPath();
+        ctx.moveTo(baseX - 30, baseY);
+        ctx.lineTo(baseX - 84, baseY - 340);
+        ctx.lineTo(baseX + 84, baseY - 340);
+        ctx.lineTo(baseX + 30, baseY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(251, 191, 36, ${0.85 * beamPulse})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.ellipse(baseX, baseY + 6, m.width * 0.56 + Math.sin(timeSec * 2.5) * 6, 22, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (!isDaylight) {
+          for (let g = 0; g < 2; g++) {
+            const gp = (timeSec * 0.2 + m.crackSeed + g * 0.5) % 1;
+            const gx = baseX + Math.sin(gp * 9 + g * 2) * 28 + (g === 0 ? -34 : 34);
+            const gy = baseY - 50 - gp * 280;
+            ctx.save();
+            ctx.globalAlpha = (1 - gp) * 0.8 * Math.min(1, rise * 2);
+            ctx.fillStyle = '#FEF3C7';
+            ctx.beginPath();
+            ctx.arc(gx, gy, 13, Math.PI, 0);
+            ctx.lineTo(gx + 13, gy + 22);
+            ctx.lineTo(gx + 6.5, gy + 17);
+            ctx.lineTo(gx, gy + 23);
+            ctx.lineTo(gx - 6.5, gy + 17);
+            ctx.lineTo(gx - 13, gy + 22);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#120E1E';
+            ctx.beginPath();
+            ctx.arc(gx - 4.5, gy - 1, 2.2, 0, Math.PI * 2);
+            ctx.arc(gx + 4.5, gy - 1, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(gx, gy + 7, 2.4, 3.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
 
       // Ground earth mound + cast shadow
       ctx.fillStyle = isDaylight ? 'rgba(20, 16, 32, 0.14)' : 'rgba(0, 0, 0, 0.55)';
@@ -551,6 +612,7 @@ export function GraveyardCanvas({
       // Apply subtle stone tilt & rise transform
       ctx.translate(baseX, baseY + riseOffset);
       ctx.rotate(m.tiltAngle);
+      ctx.scale(MONUMENT_SCALE, MONUMENT_SCALE);
 
       const h = monumentHeight * (0.45 + 0.55 * rise);
       const stoneFill = isDaylight
@@ -754,7 +816,7 @@ export function GraveyardCanvas({
       // Engraved descriptive nameplate below monument (zoom-aware LOD)
       ctx.rotate(-m.tiltAngle);
       const label = truncateLabel(tombstone.symbolName, 17);
-      const showDetailRow = zoom >= 0.68 || isSelected || isHovered;
+      const showDetailRow = zoom >= 0.5 || isSelected || isHovered;
       const kindTag = formatSymbolKindTag(tombstone.symbolKind);
       const yearShort = tombstone.deletedAt.slice(2, 4);
       const metaText = `${kindTag} · -${tombstone.linesDeleted}L · '${yearShort}`;
@@ -764,7 +826,7 @@ export function GraveyardCanvas({
       ctx.font = '500 8.5px "JetBrains Mono", monospace';
       const metaW = showDetailRow ? ctx.measureText(metaText).width : 0;
 
-      const pillW = Math.min(108, Math.max(64, Math.max(nameW, metaW) + 14));
+      const pillW = Math.min(120, Math.max(64, Math.max(nameW, metaW) + 14));
       const pillH = showDetailRow ? 27 : 18;
 
       ctx.fillStyle = isDaylight
@@ -861,7 +923,7 @@ export function GraveyardCanvas({
           // Smooth camera fly-to interpolation
           const cam = cameraRef.current;
           if (cam.animating) {
-            const ease = daylight ? 0.35 : 0.14;
+            const ease = cinematic ? 0.05 : daylight ? 0.35 : 0.14;
             cam.x += (cam.targetX - cam.x) * ease;
             cam.y += (cam.targetY - cam.y) * ease;
             cam.zoom += (cam.targetZoom - cam.zoom) * ease;
@@ -955,9 +1017,10 @@ export function GraveyardCanvas({
 
             const prevRise = riseMap.get(id) ?? (isVisible ? 1 : 0);
             const targetRise = isVisible ? 1 : 0;
-            const nextRise = daylight
-              ? targetRise
-              : prevRise + (targetRise - prevRise) * 0.14;
+            const nextRise =
+              daylight && !cinematic
+                ? targetRise
+                : prevRise + (targetRise - prevRise) * (cinematic ? 0.03 : 0.14);
             riseMap.set(id, nextRise);
 
             if (nextRise < 0.02) continue;
@@ -989,6 +1052,8 @@ export function GraveyardCanvas({
               isHighlighted,
               isDimmed,
               daylight,
+              storyFocusIds?.has(id) ?? false,
+              cinematic,
             );
           }
 
@@ -1038,6 +1103,39 @@ export function GraveyardCanvas({
               fogGrad.addColorStop(1, 'rgba(9, 7, 16, 0)');
               ctx.fillStyle = fogGrad;
               ctx.fillRect(0, 0, width, height);
+            }
+          }
+
+          // 5b. Storytelling mode: dark vignette + bats sweeping across the screen
+          if (cinematic) {
+            if (!daylight) {
+              const vignette = ctx.createRadialGradient(
+                width / 2,
+                height / 2,
+                Math.min(width, height) * 0.32,
+                width / 2,
+                height / 2,
+                Math.max(width, height) * 0.78,
+              );
+              vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+              vignette.addColorStop(1, 'rgba(4, 2, 10, 0.62)');
+              ctx.fillStyle = vignette;
+              ctx.fillRect(0, 0, width, height);
+            }
+
+            ctx.fillStyle = daylight ? '#2E2640' : '#0b0912';
+            for (let b = 0; b < 6; b++) {
+              const bx = ((timeSec * (64 + b * 17) + b * 330) % (width + 240)) - 120;
+              const by = 54 + b * 52 + Math.sin(timeSec * 2.4 + b * 1.7) * 20;
+              const flap = Math.sin(timeSec * 13 + b) * 9;
+              const s = 1 + (b % 3) * 0.28;
+              ctx.beginPath();
+              ctx.moveTo(bx, by);
+              ctx.quadraticCurveTo(bx - 16 * s, by - 11 * s - flap, bx - 30 * s, by + 3 * s);
+              ctx.quadraticCurveTo(bx - 15 * s, by + 3 * s, bx, by + 9 * s);
+              ctx.quadraticCurveTo(bx + 15 * s, by + 3 * s, bx + 30 * s, by + 3 * s);
+              ctx.quadraticCurveTo(bx + 16 * s, by - 11 * s - flap, bx, by);
+              ctx.fill();
             }
           }
 
@@ -1153,6 +1251,8 @@ export function GraveyardCanvas({
     timelineCutoffMs,
     daylight,
     hoveredMonument,
+    cinematic,
+    storyFocusIds,
   ]);
 
   return (

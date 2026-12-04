@@ -113,6 +113,40 @@ export function mineLocalGitRepository(repoPathInput: string, maxCommits = 40): 
       files,
     });
 
+    // Detect deleted directories: 3+ removed files sharing a directory prefix in one commit.
+    const removedPaths = files.filter((f) => f.status === 'removed').map((f) => f.filename);
+    if (removedPaths.length >= 3) {
+      const dirCounts = new Map<string, number>();
+      for (const p of removedPaths) {
+        const parts = p.split('/');
+        if (parts.length >= 2) {
+          const dir = parts.slice(0, -1).join('/');
+          dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1);
+        }
+      }
+      const deletedDirPrefixes: string[] = [];
+      for (const [dir, count] of dirCounts) {
+        if (count >= 3) deletedDirPrefixes.push(dir);
+      }
+      if (deletedDirPrefixes.length > 0) {
+        const dirLeader = new Map<string, Tombstone>();
+        for (const t of extracted) {
+          const tDir = t.filePath.split('/').slice(0, -1).join('/');
+          for (const prefix of deletedDirPrefixes) {
+            if (tDir === prefix || tDir.startsWith(prefix + '/')) {
+              const existing = dirLeader.get(prefix);
+              if (!existing || t.linesDeleted > existing.linesDeleted) {
+                dirLeader.set(prefix, t);
+              }
+            }
+          }
+        }
+        for (const leader of dirLeader.values()) {
+          (leader as Tombstone & { isDeletedDirectory: boolean }).isDeletedDirectory = true;
+        }
+      }
+    }
+
     for (const item of extracted) {
       if (!seenIds.has(item.id)) {
         seenIds.add(item.id);

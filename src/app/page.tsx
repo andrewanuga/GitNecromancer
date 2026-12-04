@@ -1,5 +1,5 @@
-import { GitNecromancerStudio } from '@/ui/GitNecromancerStudio';
+import { LandingPage } from '@/ui/LandingPage';
 
 export default function HomePage() {
-  return <GitNecromancerStudio />;
+  return <LandingPage />;
 }

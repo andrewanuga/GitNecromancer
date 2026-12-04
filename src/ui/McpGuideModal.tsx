@@ -16,7 +16,7 @@ const MCP_JSON_SNIPPET = `{
       "command": "npx",
       "args": ["tsx", "mcp-server/index.ts"],
       "env": {
-        "GIT_NECROMANCER_DEFAULT_CRYPT": "vercel/next-legacy-crypt"
+        "GIT_NECROMANCER_REPO_PATH": "\${workspaceFolder}"
       },
       "autoApprove": [
         "list_tombstones",

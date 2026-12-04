@@ -33,7 +33,7 @@ export default function RootLayout({
           rel="stylesheet"
         />
       </head>
-      <body className="antialiased overflow-hidden select-none">{children}</body>
+      <body className="antialiased">{children}</body>
     </html>
   );
 }

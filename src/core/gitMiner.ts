@@ -381,6 +381,26 @@ export async function mineGitHubRepository(
         patch: f.patch,
       }));
 
+      // Detect deleted directories: when multiple files sharing a common path prefix are
+      // all removed in the same commit, mark the heaviest resulting tombstone as a mausoleum.
+      const removedPaths = detail.files
+        .filter((f) => f.status === 'removed')
+        .map((f) => f.filename);
+      const deletedDirPrefixes = new Set<string>();
+      if (removedPaths.length >= 3) {
+        const dirCounts = new Map<string, number>();
+        for (const p of removedPaths) {
+          const parts = p.split('/');
+          if (parts.length >= 2) {
+            const dir = parts.slice(0, -1).join('/');
+            dirCounts.set(dir, (dirCounts.get(dir) ?? 0) + 1);
+          }
+        }
+        for (const [dir, count] of dirCounts) {
+          if (count >= 3) deletedDirPrefixes.add(dir);
+        }
+      }
+
       const diffInput: CommitDiffInput = {
         commitSha: detail.sha,
         parentSha: detail.parents?.[0]?.sha,
@@ -393,6 +413,27 @@ export async function mineGitHubRepository(
       };
 
       const extracted = analyzeCommitDiff(diffInput);
+
+      // Tag the highest-LOC tombstone per deleted directory as isDeletedDirectory
+      // so the layout engine renders it as a mausoleum regardless of individual LOC.
+      if (deletedDirPrefixes.size > 0) {
+        const dirLeader = new Map<string, Tombstone>();
+        for (const t of extracted) {
+          const tDir = t.filePath.split('/').slice(0, -1).join('/');
+          for (const prefix of deletedDirPrefixes) {
+            if (tDir === prefix || tDir.startsWith(prefix + '/')) {
+              const existing = dirLeader.get(prefix);
+              if (!existing || t.linesDeleted > existing.linesDeleted) {
+                dirLeader.set(prefix, t);
+              }
+            }
+          }
+        }
+        for (const leader of dirLeader.values()) {
+          (leader as Tombstone & { isDeletedDirectory: boolean }).isDeletedDirectory = true;
+        }
+      }
+
       allTombstones.push(...extracted);
     }
   }
